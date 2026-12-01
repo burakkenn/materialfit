@@ -1,0 +1,59 @@
+"""UTS, elongations and true stress-strain conversion."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from materialfit.elastic import ElasticResult
+
+
+@dataclass
+class TensileProps:
+    uts: float
+    uniform_elongation: float
+    fracture_elongation: float
+    idx_uts: int
+
+
+def _plastic(strain, stress, E, intercept):
+    """Plastic strain = total strain minus elastic strain of the fitted line.
+
+    The intercept removes any toe (grip slack) offset from the strain origin.
+    """
+    return strain - (stress - intercept) / E
+
+
+def tensile_props(strain, stress, elastic: ElasticResult) -> TensileProps:
+    strain, stress = np.asarray(strain, float), np.asarray(stress, float)
+    i = int(np.argmax(stress))
+    E, b = elastic.E, elastic.intercept
+    return TensileProps(
+        uts=float(stress[i]),
+        uniform_elongation=float(_plastic(strain[i], stress[i], E, b)),
+        fracture_elongation=float(_plastic(strain[-1], stress[-1], E, b)),
+        idx_uts=i,
+    )
+
+
+def true_curve(strain, stress, idx_uts: int):
+    strain = np.asarray(strain, float)[: idx_uts + 1]
+    stress = np.asarray(stress, float)[: idx_uts + 1]
+    return np.log1p(strain), stress * (1.0 + strain)
+
+
+def plastic_true(true_strain, true_stress, E: float, rp02: float, intercept: float = 0.0):
+    """Points beyond yield as (true plastic strain, true stress), starting at (0, rp02).
+
+    Non-increasing plastic strains (noise) are dropped so the table is monotonic.
+    """
+    ts, tt = np.asarray(true_strain, float), np.asarray(true_stress, float)
+    ep = ts - (tt - intercept) / E
+    m = (tt >= rp02) & (ep > 0)
+    ep, sp = ep[m], tt[m]
+    out_e, out_s = [0.0], [float(rp02)]
+    for e, s in zip(ep, sp):
+        if e > out_e[-1]:
+            out_e.append(float(e))
+            out_s.append(float(s))
+    return np.array(out_e), np.array(out_s)
