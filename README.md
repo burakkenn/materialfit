@@ -19,7 +19,8 @@ Masaüstündeki **MaterialFit** kısayoluna çift tıkla. Tarayıcıda açılır
 4. **ANSYS'e aktar** — Workbench CSV'yi indir; Engineering Data → Plasticity → Multilinear Isotropic Hardening tablosuna yapıştır. APDL komutları da var.
 
 ## Doğrulama durumu
-- 39 otomatik test; değerleri bilinen sentetik eğrilerle (E = 200 GPa, Ludwik σ₀ = 300, K = 600, n = 0.4), gürültü ve çene boşluğu (toe) dahil. Araç bu değerleri %1–5 içinde geri buluyor.
+- 48 otomatik test; değerleri bilinen sentetik eğrilerle (E = 200 GPa, Ludwik σ₀ = 300, K = 600, n = 0.4), gürültü ve çene boşluğu (toe) dahil. Araç bu değerleri %1–5 içinde geri buluyor.
+- Belirgin akmalı (Lüders) çeliklerde ANSYS tablosu alt akmadan başlar, plato düz tutulur.
 - Gerçek deney verisiyle henüz doğrulanmadı.
 
 ## Sınırlar
