@@ -23,6 +23,7 @@ class YieldResult:
     strain_at_rp02: float
     upper_yield: float | None
     lower_yield: float | None
+    luders_end_strain: float | None = None  # engineering strain where the plateau ends
 
 
 def _linfit(x, y):
@@ -86,23 +87,36 @@ def _median5(x):
 
 
 def _luders(strain, stress):
+    """Upper/lower yield and plateau-end strain, or (None, None, None)."""
+    none = (None, None, None)
     region = strain < 0.05
     i_uts = int(np.argmax(stress))
     n = min(int(region.sum()), i_uts + 1)
     if n < 10:
-        return None, None
+        return none
     s = _median5(stress[:n])
     run_max = np.maximum.accumulate(s)
     # a yield drop only counts once the curve is well above toe/noise level
     drop = np.nonzero((s < 0.98 * run_max) & (run_max > 0.3 * stress.max()))[0]
     if not len(drop):
-        return None, None
+        return none
     j = int(drop[0])
     upper = float(np.max(stress[:j + 1]))
-    back = np.nonzero(s[j:] >= upper)[0]
-    end = j + int(back[0]) if len(back) else n
-    lower = float(np.min(s[j:end]))
-    return upper, lower
+    # plateau = after the drop transient, until hardening rises clearly above it
+    tail = s[j:]
+    lo_guess = float(np.min(tail[: max(len(tail) // 2, 1)]))
+    mid = lo_guess + 0.5 * (upper - lo_guess)
+    below = np.nonzero(tail <= mid)[0]
+    if not len(below):
+        return none
+    k0 = j + int(below[0])
+    above = np.nonzero(s[k0:] > mid)[0]
+    end = k0 + int(above[0]) if len(above) else n
+    lower = float(np.min(s[k0:end]))
+    # plateau end = last point still near the lower yield before hardening resumes
+    near = np.nonzero(s[k0:end] <= lower + 0.1 * (upper - lower))[0]
+    last = k0 + int(near[-1]) if len(near) else end - 1
+    return upper, lower, float(strain[last])
 
 
 def offset_yield(strain, stress, elastic: ElasticResult, offset: float = 0.002) -> YieldResult:
@@ -115,5 +129,6 @@ def offset_yield(strain, stress, elastic: ElasticResult, offset: float = 0.002) 
     t = d[i - 1] / (d[i - 1] - d[i])
     rp = float(stress[i - 1] + t * (stress[i] - stress[i - 1]))
     ep = float(strain[i - 1] + t * (strain[i] - strain[i - 1]))
-    upper, lower = _luders(strain, stress)
-    return YieldResult(rp02=rp, strain_at_rp02=ep, upper_yield=upper, lower_yield=lower)
+    upper, lower, end = _luders(strain, stress)
+    return YieldResult(rp02=rp, strain_at_rp02=ep, upper_yield=upper, lower_yield=lower,
+                       luders_end_strain=end)

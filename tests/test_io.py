@@ -62,3 +62,55 @@ def test_clean_curve_has_no_warnings():
     df = pd.DataFrame({"e": strain, "s": stress})
     c = to_engineering(df, "stress_strain", "e", "s")
     assert c.warnings == [] and len(c.strain) == len(strain)
+
+
+def test_metadata_lines_before_header(tmp_path):
+    p = tmp_path / "m.csv"
+    p.write_text("Numune: A1\nTarih: 01.12.2026\nKuvvet (N);Uzama (mm)\n10,5;0,01\n20,25;0,02\n", encoding="utf-8")
+    df = load_table(str(p), "m.csv")
+    assert list(df.columns) == ["Kuvvet (N)", "Uzama (mm)"]
+    assert np.allclose(df["Kuvvet (N)"], [10.5, 20.25])
+
+
+def test_units_row_after_header(tmp_path):
+    p = tmp_path / "u.csv"
+    p.write_text("Kuvvet;Uzama\nN;mm\n10,5;0,01\n30;0,02\n", encoding="utf-8")
+    df = load_table(str(p), "u.csv")
+    assert list(df.columns) == ["Kuvvet (N)", "Uzama (mm)"]
+    assert np.allclose(df["Kuvvet (N)"], [10.5, 30.0]) and np.allclose(df["Uzama (mm)"], [0.01, 0.02])
+
+
+def test_thousands_separator(tmp_path):
+    p = tmp_path / "t.csv"
+    p.write_text("F;dL\n1.234,5;0,01\n2.000,0;0,02\n", encoding="utf-8")
+    df = load_table(str(p), "t.csv")
+    assert np.allclose(df["F"], [1234.5, 2000.0])
+
+
+def test_excel_text_cells_with_decimal_comma(tmp_path):
+    p = tmp_path / "x.xlsx"
+    pd.DataFrame({"F": ["10,5", "20,5"], "dL": ["0,01", "0,02"]}).to_excel(p, index=False)
+    df = load_table(str(p), "x.xlsx")
+    assert np.allclose(df["F"], [10.5, 20.5]) and np.allclose(df["dL"], [0.01, 0.02])
+
+
+def test_no_numeric_data_gives_turkish_error(tmp_path):
+    p = tmp_path / "e.csv"
+    p.write_text("a;b\nx;y\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="sayısal"):
+        load_table(str(p), "e.csv")
+
+
+def test_guess_columns_with_time_column():
+    from materialfit.io import guess_columns
+    assert guess_columns(["Zaman (s)", "Kuvvet (N)", "Uzama (mm)"]) == (2, 1)
+    assert guess_columns(["a", "b"]) == (0, 1)
+
+
+def test_junk_after_fracture_does_not_trigger_percent():
+    strain, stress = make_curve()
+    strain = np.append(strain, [5.0])
+    stress = np.append(stress, [1.0])
+    c = to_engineering(pd.DataFrame({"e": strain, "s": stress}), "stress_strain", "e", "s")
+    assert c.strain.max() < 1.0
+    assert not any("yüzde" in w for w in c.warnings)

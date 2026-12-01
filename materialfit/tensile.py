@@ -42,16 +42,26 @@ def true_curve(strain, stress, idx_uts: int):
     return np.log1p(strain), stress * (1.0 + strain)
 
 
-def plastic_true(true_strain, true_stress, E: float, rp02: float, intercept: float = 0.0):
+def plastic_true(true_strain, true_stress, E: float, rp02: float, intercept: float = 0.0,
+                 luders: tuple[float, float] | None = None):
     """Points beyond yield as (true plastic strain, true stress), starting at (0, rp02).
 
+    luders = (lower_yield, plateau_end_engineering_strain): the table then starts at
+    (0, lower yield) and skips the upper-yield spike and the plateau, so the plateau
+    becomes a near-flat first segment instead of being overstated.
     Non-increasing plastic strains (noise) are dropped so the table is monotonic.
     """
     ts, tt = np.asarray(true_strain, float), np.asarray(true_stress, float)
     ep = ts - (tt - intercept) / E
+    start = float(rp02)
     m = (tt >= rp02) & (ep > 0)
+    out_e, out_s = [0.0], [start]
+    if luders is not None:
+        low, end = float(luders[0]), float(luders[1])
+        t_end, s_end = np.log1p(end), low * (1.0 + end)  # plateau end in true values
+        out_e, out_s = [0.0, t_end - (s_end - intercept) / E], [low, s_end]
+        m = (ts > t_end) & (tt > s_end) & (ep > out_e[-1])
     ep, sp = ep[m], tt[m]
-    out_e, out_s = [0.0], [float(rp02)]
     for e, s in zip(ep, sp):
         if e > out_e[-1]:
             out_e.append(float(e))

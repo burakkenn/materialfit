@@ -8,22 +8,14 @@ import streamlit as st
 from materialfit.ansys_export import apdl_snippet, workbench_csv
 from materialfit.elastic import auto_elastic_range
 from materialfit.hardening import predict
-from materialfit.io import load_table, to_engineering
+from materialfit.io import guess_columns, load_table, to_engineering
 from materialfit.pipeline import analyze
 
 SAMPLE = Path(__file__).parent / "samples" / "ornek_celik.csv"
-X_HINTS = ("uzama", "ext", "strain", "gerinim", "dl", "disp", "elong")
 
 st.set_page_config(page_title="MaterialFit", layout="centered")
 st.title("MaterialFit")
 st.caption("Çekme deneyi verisinden malzeme parametreleri ve ANSYS girdisi")
-
-
-def _guess_x(cols):
-    for i, c in enumerate(cols):
-        if any(h in c.lower() for h in X_HINTS):
-            return i
-    return 0
 
 
 def _fig(title, xlab, ylab):
@@ -64,16 +56,21 @@ with st.container(border=True):
             mode_label = st.radio("Veri türü", ["Kuvvet–uzama", "Gerilme–gerinim"], horizontal=True)
             mode = "force_extension" if mode_label == "Kuvvet–uzama" else "stress_strain"
             cols = list(df.columns)
-            xi = _guess_x(cols)
+            xi, yi = guess_columns(cols)
             c1, c2 = st.columns(2)
             x_col = c1.selectbox("Uzama (mm)" if mode == "force_extension" else "Gerinim", cols, index=xi)
-            y_col = c2.selectbox("Kuvvet (N)" if mode == "force_extension" else "Gerilme (MPa)", cols,
-                                 index=1 if xi == 0 else 0)
+            y_col = c2.selectbox("Kuvvet (N)" if mode == "force_extension" else "Gerilme (MPa)", cols, index=yi)
             A0 = L0 = None
             c3, c4, c5 = st.columns(3)
             if mode == "force_extension":
-                A0 = c3.number_input("A₀ (mm²)", min_value=0.0, value=78.5, step=0.1, format="%.2f")
-                L0 = c4.number_input("L₀ (mm)", min_value=0.0, value=50.0, step=1.0, format="%.1f")
+                # pre-filled only for the sample; own files must enter their own geometry
+                sample = up is None
+                A0 = c3.number_input("A₀ (mm²)", min_value=0.0, value=78.5 if sample else 0.0,
+                                     step=0.1, format="%.2f", key=f"A0_{src_name}",
+                                     help="Numunenin ilk kesit alanı. Ø d mm yuvarlak için π·d²/4.")
+                L0 = c4.number_input("L₀ (mm)", min_value=0.0, value=50.0 if sample else 0.0,
+                                     step=1.0, format="%.1f", key=f"L0_{src_name}",
+                                     help="Ölçü boyu (uzamanın ölçüldüğü uzunluk).")
             nu = c5.number_input("Poisson oranı ν", min_value=0.0, max_value=0.5, value=0.30,
                                  step=0.01, format="%.2f",
                                  help="Çekme deneyinden bulunmaz; malzemeye göre gir (çelik ≈ 0.30).")
@@ -154,5 +151,8 @@ with st.container(border=True):
                        file_name="materialfit_ansys.csv", mime="text/csv", type="primary")
     st.caption(f"Engineering Data → Isotropic Elasticity: E = {E:.0f} MPa, ν = {nu:.2f}. "
                "Plasticity → Multilinear Isotropic Hardening tablosuna bu iki sütunu yapıştır.")
+    st.warning("Birim kontrolü: yapıştırmadan önce Engineering Data'da gerilme sütununun birimini "
+               "**MPa** yap (veya Units menüsünden mm-t-N-s sistemini seç). Workbench varsayılan "
+               "olarak Pa kullanıyorsa değerler 10⁶ kat küçük girilir.")
     with st.expander("APDL komutları"):
         st.code(apdl_snippet(E, nu, a.table), language="text")

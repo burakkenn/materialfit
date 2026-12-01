@@ -41,3 +41,4 @@ def test_apdl_snippet_lines():
     assert "MP,EX,1,200000" in s and "MP,PRXY,1,0.3" in s
     assert f"TB,PLAS,1,1,{len(t)},MISO" in s
     assert s.count("TBPT,DEFI,") == len(t)
+    assert s.startswith("! Units: N, mm, MPa")

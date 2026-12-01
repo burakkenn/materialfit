@@ -32,6 +32,7 @@ def workbench_csv(table: pd.DataFrame) -> str:
 
 def apdl_snippet(E: float, nu: float, table: pd.DataFrame, mat_id: int = 1) -> str:
     lines = [
+        "! Units: N, mm, MPa",
         f"MP,EX,{mat_id},{E:.6g}",
         f"MP,PRXY,{mat_id},{nu:g}",
         f"TB,PLAS,{mat_id},1,{len(table)},MISO",

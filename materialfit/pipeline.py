@@ -40,12 +40,17 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
     yld = offset_yield(s, t, el)
     props = tensile_props(s, t, el)
     ts, tt = true_curve(s, t, props.idx_uts)
-    ep, sp = plastic_true(ts, tt, el.E, yld.rp02, el.intercept)
+    luders = None
+    if yld.upper_yield is not None and yld.luders_end_strain is not None:
+        luders = (yld.lower_yield, yld.luders_end_strain)
+    ep, sp = plastic_true(ts, tt, el.E, yld.rp02, el.intercept, luders=luders)
     warnings = list(curve.warnings) + list(el.warnings)
+    # hardening fits use only the work-hardening branch (Lüders plateau excluded)
+    fe, fs = (ep[2:], sp[2:]) if luders else (ep, sp)
     fits = {}
     for name, fn in (("hollomon", fit_hollomon), ("ludwik", fit_ludwik)):
         try:
-            fits[name] = fn(ep, sp)
+            fits[name] = fn(fe, fs)
         except (ValueError, RuntimeError) as exc:
             fits[name] = None
             warnings.append(f"{name.capitalize()} uydurulamadı: {exc}")
