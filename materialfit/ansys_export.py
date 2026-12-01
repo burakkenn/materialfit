@@ -1,0 +1,40 @@
+"""ANSYS output: Workbench multilinear isotropic hardening table and APDL commands."""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+COLS = ["Plastic Strain [-]", "Stress [MPa]"]
+
+
+def multilinear_table(eps_p, sigma, max_points: int = 25) -> pd.DataFrame:
+    """Resample to <= max_points, denser near yield; strictly increasing (ANSYS requires it)."""
+    e, s = np.asarray(eps_p, float), np.asarray(sigma, float)
+    pos = e[e > 0]
+    if len(pos) == 0:
+        rows = [(0.0, float(s[0]))]
+    else:
+        if len(pos) <= max_points - 1:
+            targets = pos
+        else:
+            targets = np.geomspace(pos[0], pos[-1], max_points - 1)
+        rows = [(0.0, float(s[0]))] + [(float(t), float(np.interp(t, e, s))) for t in targets]
+    clean = [rows[0]]
+    for r in rows[1:]:
+        if r[0] > clean[-1][0] and r[1] > clean[-1][1]:
+            clean.append(r)
+    return pd.DataFrame(clean, columns=COLS)
+
+
+def workbench_csv(table: pd.DataFrame) -> str:
+    return table.to_csv(index=False, sep=",", decimal=".", float_format="%.6g", lineterminator="\n")
+
+
+def apdl_snippet(E: float, nu: float, table: pd.DataFrame, mat_id: int = 1) -> str:
+    lines = [
+        f"MP,EX,{mat_id},{E:.6g}",
+        f"MP,PRXY,{mat_id},{nu:g}",
+        f"TB,PLAS,{mat_id},1,{len(table)},MISO",
+    ]
+    lines += [f"TBPT,DEFI,{ep:.6g},{sg:.6g}" for ep, sg in table.itertuples(index=False)]
+    return "\n".join(lines)
