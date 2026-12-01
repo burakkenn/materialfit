@@ -1,0 +1,38 @@
+# MaterialFit
+
+Çekme deneyi verisinden malzeme parametrelerini çıkaran ve ANSYS'e girilecek plastisite tablosunu üreten bir PC aracı.
+
+*English: A local tool that turns tensile-test data into E, Rp0.2, UTS, elongations, true stress–strain, Hollomon/Ludwik hardening fits, and an ANSYS Workbench multilinear isotropic hardening table (plus APDL `TB,PLAS,,,,MISO` commands).*
+
+![Örnek veriyle ekran](docs/ekran-ornek-veri.jpg)
+
+## Açma
+Masaüstündeki **MaterialFit** kısayoluna çift tıkla. Tarayıcıda açılır; siyah pencereyi kapatınca program kapanır. İnternete bağlanmaz, her şey bilgisayarında çalışır.
+
+## Kullanım (4 adım)
+1. **Veriyi yükle** — CSV/TXT/Excel. İki tür veri:
+   - *Kuvvet–uzama*: kuvvet (N) ve uzama (mm) sütunları + numune kesit alanı A₀ (mm²) ve ölçü boyu L₀ (mm).
+   - *Gerilme–gerinim*: gerilme (MPa) ve gerinim (yüzde verilirse otomatik 100'e bölünür).
+   - Türkçe Excel çıktısı (`;` ayraç, virgüllü ondalık) okunur. Kopma sonrası veri otomatik kesilir.
+2. **Elastik bölgeyi kontrol et** — E otomatik bulunur; kırmızı doğru eğrinin düz kısmına oturmuyorsa kaydırıcıyla aralığı düzelt.
+3. **Sonuçlar ve modeller** — E, Rp0.2, UTS, uniform ve kopma uzaması, belirgin akma varsa üst/alt akma; Hollomon ve Ludwik parametreleri, R².
+4. **ANSYS'e aktar** — Workbench CSV'yi indir; Engineering Data → Plasticity → Multilinear Isotropic Hardening tablosuna yapıştır. APDL komutları da var.
+
+## Doğrulama durumu
+- 39 otomatik test; değerleri bilinen sentetik eğrilerle (E = 200 GPa, Ludwik σ₀ = 300, K = 600, n = 0.4), gürültü ve çene boşluğu (toe) dahil. Araç bu değerleri %1–5 içinde geri buluyor.
+- Gerçek deney verisiyle henüz doğrulanmadı.
+
+## Sınırlar
+- Johnson-Cook yok (yüksek gerinim hızı / sıcaklık deneyi gerekir).
+- Ekstansometre olmadan (travers verisiyle) ölçülen E genelde düşük çıkar; program 40–450 GPa dışında uyarı verir.
+- Gerçek eğri boyun vermeye (UTS) kadar geçerlidir.
+- Poisson oranı çekme deneyinden bulunmaz; elle girilir (varsayılan 0.30).
+
+## Geliştirici notu
+```
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\pytest
+.venv\Scripts\streamlit run app.py
+```
+Hesaplar `materialfit/` paketinde, arayüzden bağımsız (`materialfit.pipeline.analyze`).
