@@ -38,7 +38,7 @@ def make_curve(E=200_000.0, sigma0=300.0, K=600.0, n=0.4, eps_end=0.30,
                n_points=1500, noise=0.0, toe=False, after_fracture=False, seed=0):
     strain, stress = _base_curve(E, sigma0, K, n, eps_end, n_points)
     if toe:
-        a = 0.002
+        a = 0.0005  # toe up to E*a/2 = 50 MPa
         s_toe = np.linspace(0.0, a, 40, endpoint=False)
         keep = stress > E * a / 2.0
         strain = np.concatenate([s_toe, strain[keep] + a / 2.0])
