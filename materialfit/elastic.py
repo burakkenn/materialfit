@@ -93,7 +93,8 @@ def _luders(strain, stress):
         return None, None
     s = _median5(stress[:n])
     run_max = np.maximum.accumulate(s)
-    drop = np.nonzero(s < 0.98 * run_max)[0]
+    # a yield drop only counts once the curve is well above toe/noise level
+    drop = np.nonzero((s < 0.98 * run_max) & (run_max > 0.3 * stress.max()))[0]
     if not len(drop):
         return None, None
     j = int(drop[0])
