@@ -2,4 +2,4 @@
 cd /d "%~dp0"
 title MaterialFit
 echo MaterialFit aciliyor... (kapatmak icin bu pencereyi kapat)
-".venv\Scripts\streamlit.exe" run app.py --server.port 8502 --browser.gatherUsageStats false
+".venv\Scripts\python.exe" -m uvicorn server.main:app --host 127.0.0.1 --port 8502

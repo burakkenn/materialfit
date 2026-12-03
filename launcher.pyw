@@ -1,6 +1,6 @@
 """MaterialFit'i kendi penceresinde açar (konsol penceresi yok).
 
-1. Streamlit sunucusunu arka planda, görünmez başlatır.
+1. FastAPI/uvicorn sunucusunu arka planda, görünmez başlatır.
 2. Hazır olunca Edge'i "uygulama modu"nda açar (sekme ve adres çubuğu yok).
 3. Pencere kapanınca sunucuyu da kapatır.
 """
@@ -50,12 +50,17 @@ def wait_ready(url: str, server: subprocess.Popen, timeout: float = 60.0) -> boo
         if server.poll() is not None:
             return False
         try:
-            with urllib.request.urlopen(url + "/_stcore/health", timeout=2) as r:
+            with urllib.request.urlopen(url + "/api/health", timeout=2) as r:
                 if r.status == 200:
                     return True
         except OSError:
             time.sleep(0.4)
     return False
+
+
+def server_cmd(python: Path, port: int) -> list[str]:
+    """Command that starts the FastAPI server; 127.0.0.1 = only this PC, not the local network."""
+    return [str(python), "-m", "uvicorn", "server.main:app", "--host", "127.0.0.1", "--port", str(port)]
 
 
 def message(text: str) -> None:
@@ -69,10 +74,7 @@ def main() -> None:
     url = f"http://127.0.0.1:{port}"
     python = ROOT / ".venv" / "Scripts" / "python.exe"
     server = subprocess.Popen(
-        [str(python), "-m", "streamlit", "run", str(ROOT / "app.py"),
-         "--server.headless", "true", "--server.port", str(port),
-         "--server.address", "127.0.0.1",  # only this PC, not the local network
-         "--browser.gatherUsageStats", "false"],
+        server_cmd(python, port),
         cwd=ROOT, creationflags=NO_WINDOW,
         stdout=open(DATA / "server.log", "w", encoding="utf-8"), stderr=subprocess.STDOUT,
     )
@@ -89,7 +91,7 @@ def main() -> None:
         window = subprocess.Popen([
             str(edge), f"--app={url}", f"--user-data-dir={DATA / f'edge-profile-{port}'}",  # own profile per port: Edge
             # would otherwise hand a 2nd window to the running copy and exit at once
-            "--window-size=1150,950", "--no-first-run", "--no-default-browser-check",
+            "--window-size=1320,900", "--no-first-run", "--no-default-browser-check",
         ])
         window.wait()  # returns when the MaterialFit window is closed
     finally:
