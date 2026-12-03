@@ -23,8 +23,17 @@ EDGE_PATHS = [
 ]
 
 
+def _in_use(port: int) -> bool:
+    """True if anything (e.g. an older MaterialFit window) already answers on this port."""
+    with socket.socket() as s:
+        s.settimeout(0.3)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
 def free_port(preferred: int = 8502) -> int:
     for port in [preferred] + list(range(8503, 8600)):
+        if _in_use(port):
+            continue
         with socket.socket() as s:
             try:
                 s.bind(("127.0.0.1", port))
@@ -34,9 +43,12 @@ def free_port(preferred: int = 8502) -> int:
     raise RuntimeError("Boş port bulunamadı.")
 
 
-def wait_ready(url: str, timeout: float = 60.0) -> bool:
+def wait_ready(url: str, server: subprocess.Popen, timeout: float = 60.0) -> bool:
+    """Wait for OUR server; give up at once if it exited (so we never show someone else's)."""
     end = time.time() + timeout
     while time.time() < end:
+        if server.poll() is not None:
+            return False
         try:
             with urllib.request.urlopen(url + "/_stcore/health", timeout=2) as r:
                 if r.status == 200:
@@ -54,17 +66,18 @@ def message(text: str) -> None:
 def main() -> None:
     DATA.mkdir(parents=True, exist_ok=True)
     port = free_port()
-    url = f"http://localhost:{port}"
+    url = f"http://127.0.0.1:{port}"
     python = ROOT / ".venv" / "Scripts" / "python.exe"
     server = subprocess.Popen(
         [str(python), "-m", "streamlit", "run", str(ROOT / "app.py"),
          "--server.headless", "true", "--server.port", str(port),
+         "--server.address", "127.0.0.1",  # only this PC, not the local network
          "--browser.gatherUsageStats", "false"],
         cwd=ROOT, creationflags=NO_WINDOW,
         stdout=open(DATA / "server.log", "w", encoding="utf-8"), stderr=subprocess.STDOUT,
     )
     try:
-        if not wait_ready(url):
+        if not wait_ready(url, server):
             message("MaterialFit başlatılamadı. Ayrıntı: " + str(DATA / "server.log"))
             return
         edge = next((p for p in EDGE_PATHS if p.exists()), None)
@@ -74,7 +87,8 @@ def main() -> None:
             server.wait()
             return
         window = subprocess.Popen([
-            str(edge), f"--app={url}", f"--user-data-dir={DATA / 'edge-profile'}",
+            str(edge), f"--app={url}", f"--user-data-dir={DATA / f'edge-profile-{port}'}",  # own profile per port: Edge
+            # would otherwise hand a 2nd window to the running copy and exit at once
             "--window-size=1150,950", "--no-first-run", "--no-default-browser-check",
         ])
         window.wait()  # returns when the MaterialFit window is closed
