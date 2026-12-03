@@ -9,9 +9,24 @@ import pandas as pd
 from materialfit.ansys_export import multilinear_table
 from materialfit.elastic import (ElasticResult, YieldResult, auto_elastic_range,
                                  fit_modulus, offset_yield)
-from materialfit.hardening import FitResult, fit_hollomon, fit_ludwik
+from materialfit.extrapolate import alpha_for_point, extend, fracture_point
+from materialfit.hardening import FitResult, fit_hollomon, fit_ludwik, fit_swift, fit_voce
 from materialfit.io import CurveData
 from materialfit.tensile import TensileProps, plastic_true, tensile_props, true_curve
+
+
+@dataclass
+class Extrapolation:
+    swift: FitResult
+    voce: FitResult
+    alpha: float
+    alpha_source: str  # "Z" | "varsayılan" | "kullanıcı"
+    eps_end: float
+    sig_end: float
+    fracture: tuple[float, float] | None
+    eps_max: float
+    eps: np.ndarray
+    sigma: np.ndarray
 
 
 @dataclass
@@ -29,10 +44,47 @@ class Analysis:
     table: pd.DataFrame
     nu: float
     warnings: list[str]
+    extrap: Extrapolation | None = None
+
+
+def _extrapolate(curve, el, props, ep, sp, fe, fs, reduction_area, alpha, warnings):
+    try:
+        sw, vo = fit_swift(fe, fs), fit_voce(fe, fs)
+    except (ValueError, RuntimeError) as exc:
+        warnings.append(f"Eğri UTS sonrasına uzatılamadı: {exc}")
+        return None
+    eps_end, sig_end = float(ep[-1]), float(sp[-1])
+    frac = None
+    if reduction_area is not None:
+        frac = fracture_point(reduction_area, float(curve.stress[-1]),
+                              float(np.log1p(props.uniform_elongation)), el.E)
+        if frac is None or frac[0] <= eps_end:
+            frac = None
+            warnings.append("Z% kullanılmadı: kopma gerinimi uniform uzamadan büyük olmalı "
+                            "(Z 0–100 arasında ve yeterince büyük olmalı).")
+    if frac is not None:
+        a, clipped = alpha_for_point(eps_end, sig_end, sw, vo, *frac)
+        source = "Z"
+        if clipped:
+            warnings.append(f"Kopma noktası Swift–Voce aralığının dışında; α = {a:.2f} ile sınırlandı.")
+    elif alpha is not None:
+        a, source = float(min(max(alpha, 0.0), 1.0)), "kullanıcı"
+    else:
+        a, source = 0.5, "varsayılan"
+    if source != "Z":
+        warnings.append("UTS sonrası kısım tahmin (Swift–Voce ortalaması). Labdan kesit daralması "
+                        "Z% gelirse girerek gerçek ölçüme bağlayabilirsin.")
+    eps_max = max(1.0, frac[0] if frac else 0.0)
+    grid = np.geomspace(eps_end * 1.15, eps_max, 10) if eps_end * 1.15 < eps_max else np.array([])
+    return Extrapolation(swift=sw, voce=vo, alpha=a, alpha_source=source, eps_end=eps_end,
+                         sig_end=sig_end, fracture=frac, eps_max=eps_max, eps=grid,
+                         sigma=extend(eps_end, sig_end, sw, vo, a, grid))
 
 
 def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
-            nu: float = 0.3) -> Analysis:
+            nu: float = 0.3, reduction_area: float | None = None,
+            alpha: float | None = None) -> Analysis:
+    """reduction_area: Z as a fraction (0..1); alpha: user blend weight, ignored if Z is valid."""
     s, t = curve.strain, curve.stress
     if stress_range is None:
         stress_range = auto_elastic_range(s, t)
@@ -54,7 +106,10 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
         except (ValueError, RuntimeError) as exc:
             fits[name] = None
             warnings.append(f"{name.capitalize()} uydurulamadı: {exc}")
+    ext = _extrapolate(curve, el, props, ep, sp, fe, fs, reduction_area, alpha, warnings)
+    extra = (ext.eps, ext.sigma) if ext is not None else None
     return Analysis(curve=curve, elastic=el, yld=yld, props=props,
                     true_strain=ts, true_stress=tt, eps_p=ep, sigma_p=sp,
                     hollomon=fits["hollomon"], ludwik=fits["ludwik"],
-                    table=multilinear_table(ep, sp), nu=nu, warnings=warnings)
+                    table=multilinear_table(ep, sp, extra=extra), nu=nu,
+                    warnings=warnings, extrap=ext)

@@ -17,7 +17,7 @@ def test_analyze_end_to_end():
     assert a.yld.rp02 == pytest.approx(rp02_true_value(200_000, 300, 600, 0.4), rel=0.02)
     assert a.ludwik.params["n"] == pytest.approx(0.4, rel=0.05)
     assert len(a.table) > 5
-    assert a.warnings == []
+    assert [w for w in a.warnings if "tahmin" not in w] == []
 
 
 def test_analyze_manual_range_used():
@@ -49,7 +49,7 @@ def test_luders_table_follows_plateau_not_upper_yield():
     a = analyze(to_engineering(pd.DataFrame({"e": s, "s": t}), "stress_strain", "e", "s"))
     assert a.yld.upper_yield == pytest.approx(320, abs=1)
     assert a.yld.luders_end_strain == pytest.approx(0.02, abs=0.002)
-    tab = a.table.to_numpy()
+    tab = a.table.iloc[:, :2].to_numpy(float)
     assert tab[0, 1] == pytest.approx(280, abs=2)
     # inside the plateau: true stress ~ 280 * (1 + eps) ~ 283 MPa, not the 320 MPa upper yield
     assert np.interp(0.01, tab[:, 0], tab[:, 1]) == pytest.approx(283.0, rel=0.02)
@@ -60,3 +60,65 @@ def test_luders_fit_excludes_plateau():
     s, t = _luders_curve()
     a = analyze(to_engineering(pd.DataFrame({"e": s, "s": t}), "stress_strain", "e", "s"))
     assert a.ludwik.params["n"] == pytest.approx(0.45, abs=0.08)
+
+
+def _tab(a):
+    return a.table.iloc[:, :2].to_numpy(float), a.table["Kaynak"].tolist()
+
+
+def test_default_extension_reaches_large_strain():
+    import numpy as np
+    a = analyze(_curve())
+    assert a.extrap is not None
+    assert a.extrap.alpha == 0.5 and a.extrap.alpha_source == "varsayılan"
+    assert any("tahmin" in w for w in a.warnings)
+    tab, src = _tab(a)
+    assert tab[-1, 0] >= 1.0
+    assert np.all(np.diff(tab[:, 0]) > 0) and np.all(np.diff(tab[:, 1]) > 0)
+    assert 0 < src.count("tahmin") <= 10
+    assert src[0] == "ölçüldü"
+
+
+def test_csv_and_apdl_stay_two_columns():
+    from materialfit.ansys_export import apdl_snippet, workbench_csv
+    a = analyze(_curve())
+    lines = workbench_csv(a.table).splitlines()
+    assert lines[0] == "Plastic Strain [-],Stress [MPa]"
+    assert lines[1].count(",") == 1
+    assert "Kaynak" not in apdl_snippet(200000.0, 0.3, a.table)
+
+
+def test_reduction_area_sets_alpha():
+    a = analyze(_curve(), reduction_area=0.6)
+    assert a.extrap.alpha_source == "Z"
+    assert a.extrap.fracture is not None
+    tab, _ = _tab(a)
+    assert tab[-1, 0] >= a.extrap.fracture[0] - 1e-9
+
+
+def test_user_alpha_and_invalid_z():
+    a = analyze(_curve(), alpha=1.0)
+    assert a.extrap.alpha == 1.0 and a.extrap.alpha_source == "kullanıcı"
+    b = analyze(_curve(), reduction_area=0.01)  # eps_f < uniform strain -> ignored
+    assert b.extrap.alpha_source == "varsayılan"
+    assert any("Z" in w and "kullanılmadı" in w for w in b.warnings)
+
+
+def test_luders_extension_continuous():
+    s, t = _luders_curve()
+    a = analyze(to_engineering(pd.DataFrame({"e": s, "s": t}), "stress_strain", "e", "s"))
+    tab, src = _tab(a)
+    i = src.index("tahmin")
+    assert tab[i, 1] >= tab[i - 1, 1]
+
+
+def test_no_extension_when_fits_fail():
+    import numpy as np
+    E = 200_000.0
+    e1 = np.linspace(0, 0.002, 100)
+    e2 = np.array([0.0026, 0.0034, 0.0042, 0.0050, 0.0060])
+    strain = np.concatenate([e1, e2, [0.0065]])
+    stress = np.concatenate([E * e1, [420.0, 432.0, 440.0, 445.0, 447.0], [10.0]])
+    a = analyze(to_engineering(pd.DataFrame({"e": strain, "s": stress}), "stress_strain", "e", "s"))
+    assert a.extrap is None
+    assert any("uzatılamadı" in w for w in a.warnings)
