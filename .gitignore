@@ -4,3 +4,4 @@ __pycache__/
 .pytest_cache/
 
 validation/raw/
+docs/mockups/ui-v2/plotly.min.js
