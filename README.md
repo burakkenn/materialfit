@@ -9,7 +9,7 @@
 ## Açma
 Masaüstündeki **MaterialFit** kısayoluna çift tıkla. Kendi penceresinde açılır (Edge uygulama modu: sekme ve adres çubuğu yok); pencereyi kapatınca arkadaki sunucu da kapanır. İnternete bağlanmaz, her şey bilgisayarında çalışır.
 
-`launcher.pyw` bu işi yapar; sorun olursa kayıtlar `%LOCALAPPDATA%\MaterialFit\` içinde. Yedek yol: `MaterialFit.bat` (tarayıcıda, siyah pencereyle açar).
+`launcher.pyw` bu işi yapar; sorun olursa kayıtlar `%LOCALAPPDATA%\MaterialFit\` içinde. Yedek yol: `MaterialFit.bat` (siyah pencereyle açar, tarayıcıyı kendisi açar: http://127.0.0.1:8502).
 
 ## Kullanım (4 adım)
 1. **Veriyi yükle** — CSV/TXT/Excel. İki tür veri:
@@ -22,7 +22,7 @@ Masaüstündeki **MaterialFit** kısayoluna çift tıkla. Kendi penceresinde aç
 4. **ANSYS'e aktar** — Tablo plastik gerinim 1.0'a kadar uzanır ("tahmin" satırları UTS sonrası). Workbench CSV'yi indir; Engineering Data → Plasticity → Multilinear Isotropic Hardening tablosuna yapıştır. APDL komutları da var.
 
 ## Doğrulama durumu
-- 79 otomatik test; değerleri bilinen sentetik eğrilerle (E = 200 GPa, Ludwik σ₀ = 300, K = 600, n = 0.4), gürültü ve çene boşluğu (toe) dahil. Araç bu değerleri %1–5 içinde geri buluyor.
+- 137 otomatik test (pytest 108, vitest 28, Playwright e2e 1); değerleri bilinen sentetik eğrilerle (E = 200 GPa, Ludwik σ₀ = 300, K = 600, n = 0.4), gürültü ve çene boşluğu (toe) dahil. Araç bu değerleri %1–5 içinde geri buluyor.
 - Belirgin akmalı (Lüders) çeliklerde ANSYS tablosu alt akmadan başlar, plato düz tutulur.
 - Gerçek açık veriyle (Al 6061-T651, QP1000 çelik) denendi, sonuçlar el kitabı değerleriyle tutarlı: bkz. `validation/README.md`.
 - UTS sonrası kısım bir tahmindir; ters FE (ANSYS ile deneyi tekrar üretme) ileride SimLink ile yapılacak.

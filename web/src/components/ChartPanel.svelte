@@ -63,6 +63,18 @@
     try { await Plotly.relayout(plot, update); } finally { busy = false; }
   }
 
+  const eqArr = (a: any, b: any) => {
+    if (a === b) return true;
+    if (!a || !b || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  };
+  function sameData(f: Figure): boolean {
+    const cur = plot.data as any[] | undefined;
+    if (!cur || cur.length !== f.data.length) return false;
+    return f.data.every((d, i) => eqArr(d.x, cur[i].x) && eqArr(d.y, cur[i].y) && (d.name ?? '') === (cur[i].name ?? ''));
+  }
+
   async function draw(f: Figure | null, key: string) {
     if (!f) {
       if (rendered) { Plotly.purge(plot); rendered = false; lastKey = ''; }
@@ -70,6 +82,12 @@
       return;
     }
     f.layout.uirevision = key; // same key keeps the user's zoom across data updates
+    if (rendered && key === lastKey && f.data.length === lastCount && sameData(f)) {
+      // Only the band/annotations moved: no animation, just relayout.
+      const upd: Record<string, any> = { shapes: f.layout.shapes ?? [], annotations: f.layout.annotations ?? [] };
+      await relayout(upd);
+      return;
+    }
     if (rendered && key === lastKey && f.data.length === lastCount && !reduced()) {
       const unzoomed = !history?.canUndo;
       await Plotly.animate(plot, { data: f.data.map((d) => ({ x: d.x, y: d.y })), traces: f.data.map((_, i) => i) },
@@ -110,10 +128,28 @@
     });
   }
 
+  // Latest-wins: while a draw runs, only the newest requested state is kept.
+  let pending: { f: Figure | null; key: string } | null = null;
+  let pumping = false;
+  function schedule(f: Figure | null, key: string) {
+    pending = { f, key };
+    if (pumping) return;
+    pumping = true;
+    queue = (async () => {
+      try {
+        while (pending) {
+          const p = pending;
+          pending = null;
+          try { await draw(p.f, p.key); } catch { /* ignore */ }
+        }
+      } finally { pumping = false; }
+    })();
+  }
+
   $effect(() => {
     const f = fig;
     const key = `${tab}|${themeTick}`;
-    untrack(() => { queue = queue.then(() => draw(f, key)).catch(() => {}); });
+    untrack(() => schedule(f, key));
   });
 
   function go(r: Rng) {
