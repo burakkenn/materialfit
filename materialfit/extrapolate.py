@@ -10,6 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from materialfit.hardening import FitResult, predict
+from materialfit.tensile import fracture_index
 
 LE_ROY = 1.1  # a/R = 1.1 * (eps_f - eps_u), Le Roy et al. (1981)
 
@@ -18,19 +19,8 @@ MIN_STEP = 1e-3  # min relative stress rise per extension point, keeps the ANSYS
 
 
 def fracture_stress(stress, idx_uts: int) -> float:
-    """Engineering stress just before the fracture drop.
-
-    The fracture event is often sampled over several points (large drops); taking the
-    last kept point would land mid-drop. A single step falling more than 3 % of UTS is
-    taken as the start of fracture (necking itself drops far more gradually).
-    """
-    s = np.asarray(stress, float)
-    d = np.diff(s[idx_uts:])
-    if len(d) == 0:
-        return float(s[-1])
-    thr = 0.03 * float(s[idx_uts])
-    big = np.nonzero(-d > thr)[0]
-    return float(s[idx_uts + big[0]]) if len(big) else float(s[-1])
+    """Engineering stress just before the fracture drop (see tensile.fracture_index)."""
+    return float(np.asarray(stress, float)[fracture_index(stress, idx_uts)])
 
 
 def fracture_point(Z: float, eng_stress_f: float,

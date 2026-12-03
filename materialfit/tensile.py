@@ -24,14 +24,31 @@ def _plastic(strain, stress, E, intercept):
     return strain - (stress - intercept) / E
 
 
+FRACTURE_DROP = 0.03  # a single step falling more than 3 % of UTS starts the fracture event
+
+
+def fracture_index(stress, idx_uts: int) -> int:
+    """Index of the last point before the fracture drop.
+
+    Machines often sample the fracture itself over several points (load collapsing while
+    the crosshead still moves); those points are not part of the material response.
+    Necking drops far more gradually than 3 % of UTS per step. Falls back to the last point.
+    """
+    s = np.asarray(stress, float)
+    d = np.diff(s[idx_uts:])
+    big = np.nonzero(-d > FRACTURE_DROP * float(s[idx_uts]))[0]
+    return idx_uts + int(big[0]) if len(big) else len(s) - 1
+
+
 def tensile_props(strain, stress, elastic: ElasticResult) -> TensileProps:
     strain, stress = np.asarray(strain, float), np.asarray(stress, float)
     i = int(np.argmax(stress))
+    f = fracture_index(stress, i)
     E, b = elastic.E, elastic.intercept
     return TensileProps(
         uts=float(stress[i]),
         uniform_elongation=float(_plastic(strain[i], stress[i], E, b)),
-        fracture_elongation=float(_plastic(strain[-1], stress[-1], E, b)),
+        fracture_elongation=float(_plastic(strain[f], stress[f], E, b)),
         idx_uts=i,
     )
 

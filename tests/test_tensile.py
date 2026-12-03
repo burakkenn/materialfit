@@ -50,3 +50,18 @@ def test_fracture_elongation_after_uniform():
     s, t, el = _setup()
     p = tensile_props(s, t, el)
     assert p.fracture_elongation > p.uniform_elongation
+
+
+def test_fracture_elongation_at_start_of_fracture_drop():
+    import numpy as np
+    from materialfit.elastic import auto_elastic_range, fit_modulus
+    from materialfit.tensile import tensile_props
+    s, t = make_curve()
+    # fracture sampled over several points: strain keeps growing while the load collapses
+    ds = np.linspace(0.002, 0.006, 6)
+    s2 = np.concatenate([s, s[-1] + ds])
+    t2 = np.concatenate([t, t[-1] * np.array([0.85, 0.7, 0.55, 0.4, 0.25, 0.12])])
+    el = fit_modulus(s2, t2, auto_elastic_range(s2, t2))
+    p = tensile_props(s2, t2, el)
+    expected = s[-1] - (t[-1] - el.intercept) / el.E
+    assert p.fracture_elongation == pytest.approx(expected, abs=1e-6)

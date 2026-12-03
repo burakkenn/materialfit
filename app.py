@@ -118,7 +118,7 @@ with st.container(border=True):
                       line=dict(color="red", dash="dash"))
         f.add_scatter(x=[a.yld.strain_at_rp02], y=[a.yld.rp02], name="Rp0.2", mode="markers",
                       marker=dict(size=11, color="orange", line=dict(width=1, color="white")))
-    st.plotly_chart(f, use_container_width=True)
+    st.plotly_chart(f, width="stretch")
     st.markdown(f"**E = {E / 1000:.1f} GPa** (R² = {a.elastic.r2:.4f})")
     for w in a.warnings:
         if any(k in w for k in EXT_KEYS):
@@ -153,7 +153,7 @@ with st.container(border=True):
             p = fit.params
             rows.append({"Model": label, "σ₀ (MPa)": f"{p['sigma0']:.1f}" if "sigma0" in p else "—",
                          "K (MPa)": f"{p['K']:.1f}", "n": f"{p['n']:.3f}", "R²": f"{fit.r2:.4f}"})
-        st.plotly_chart(f, use_container_width=True)
+        st.plotly_chart(f, width="stretch")
         if rows:
             st.table(rows)
         st.caption("Gerçek eğri boyun vermeye (UTS) kadar hesaplanır; sonrası tek eksenli değildir.")
@@ -190,7 +190,7 @@ with st.container(border=True):
             if x.fracture is not None:
                 f.add_scatter(x=[x.fracture[0]], y=[x.fracture[1]], name="Kopma noktası (Z%)",
                               mode="markers", marker=dict(size=12, symbol="x", color="red"))
-            st.plotly_chart(f, use_container_width=True)
+            st.plotly_chart(f, width="stretch")
             st.caption("Boyun vermeden sonra makine verisi yerel gerilmeyi göstermez; bu kısım tahmin. "
                        "Kopma noktası Bridgman düzeltmesiyle hesaplanır.")
 
@@ -201,7 +201,7 @@ with st.container(border=True):
         st.info(f"Plastisite tablosu yok (gevrek malzeme). Engineering Data → Isotropic Elasticity: "
                 f"E = {E:.0f} MPa, ν = {nu:.2f} gir; plastisite ekleme.")
     else:
-        st.dataframe(a.table, use_container_width=True, hide_index=True)
+        st.dataframe(a.table, width="stretch", hide_index=True)
         st.caption("“tahmin” satırları UTS sonrası uzatmadan gelir. İndirilen dosyada Kaynak sütunu yoktur.")
         st.download_button("Workbench CSV indir", workbench_csv(a.table),
                            file_name="materialfit_ansys.csv", mime="text/csv", type="primary")
