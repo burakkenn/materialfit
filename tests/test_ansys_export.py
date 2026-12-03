@@ -42,3 +42,9 @@ def test_apdl_snippet_lines():
     assert f"TB,PLAS,1,1,{len(t)},MISO" in s
     assert s.count("TBPT,DEFI,") == len(t)
     assert s.startswith("! Units: N, mm, MPa")
+
+
+def test_apdl_without_plasticity_table():
+    import pandas as pd
+    s = apdl_snippet(200000.0, 0.3, pd.DataFrame(columns=["Plastic Strain [-]", "Stress [MPa]", "Kaynak"]))
+    assert "MP,EX,1,200000" in s and "TB,PLAS" not in s and "TBPT" not in s

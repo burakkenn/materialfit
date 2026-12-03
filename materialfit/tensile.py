@@ -36,8 +36,10 @@ def tensile_props(strain, stress, elastic: ElasticResult) -> TensileProps:
     )
 
 
-def true_curve(strain, stress, idx_uts: int):
-    strain = np.asarray(strain, float)[: idx_uts + 1]
+def true_curve(strain, stress, idx_uts: int, eps0: float = 0.0):
+    """True strain/stress up to UTS. eps0 = toe offset (where the elastic line hits zero
+    stress), removed first so grip slack does not inflate true values."""
+    strain = np.asarray(strain, float)[: idx_uts + 1] - eps0
     stress = np.asarray(stress, float)[: idx_uts + 1]
     return np.log1p(strain), stress * (1.0 + strain)
 

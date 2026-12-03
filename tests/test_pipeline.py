@@ -172,3 +172,38 @@ def test_estimate_warning_states_user_alpha():
     a = analyze(_curve(), alpha=0.8)
     w = [x for x in a.warnings if "tahmin" in x]
     assert w and "α = 0.80" in w[0] and "ortalaması" not in w[0]
+
+
+def test_brittle_material_gives_elastic_results():
+    import numpy as np
+    e = np.linspace(0, 0.0015, 200)
+    s = 200_000 * e - 3e6 * e**2  # slight curvature, fractures before the 0.2 % offset
+    a = analyze(to_engineering(pd.DataFrame({"e": e, "s": s}), "stress_strain", "e", "s"))
+    assert a.yld is None
+    assert a.elastic.E == pytest.approx(200_000, rel=0.05)
+    assert a.props.uts == pytest.approx(s.max())
+    assert a.hollomon is None and a.ludwik is None and a.extrap is None
+    assert len(a.table) == 0
+    assert any("gevrek" in w for w in a.warnings)
+
+
+@pytest.mark.parametrize("nu", [0.5, -0.1])
+def test_poisson_ratio_must_be_below_half(nu):
+    with pytest.raises(ValueError, match="Poisson"):
+        analyze(_curve(), nu=nu)
+
+
+def test_toe_does_not_shift_true_curve():
+    a = analyze(_curve())
+    b = analyze(_curve(toe=True))
+    assert b.true_stress[-1] == pytest.approx(a.true_stress[-1], rel=1e-4)
+    assert b.true_strain[-1] == pytest.approx(a.true_strain[-1], abs=2e-5)
+
+
+def test_too_few_points_rejected():
+    import numpy as np
+    e = np.linspace(0, 0.1, 15)
+    c = to_engineering(pd.DataFrame({"e": e, "s": np.minimum(200_000 * e, 300 + 1000 * e)}),
+                       "stress_strain", "e", "s")
+    with pytest.raises(ValueError, match="az veri"):
+        analyze(c)

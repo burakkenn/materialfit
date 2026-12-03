@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from materialfit.ansys_export import multilinear_table
+from materialfit.ansys_export import COLS, multilinear_table
 from materialfit.elastic import (ElasticResult, YieldResult, auto_elastic_range,
                                  fit_modulus, offset_yield)
 from materialfit.extrapolate import alpha_for_point, extend, fracture_point, fracture_stress
@@ -33,7 +33,7 @@ class Extrapolation:
 class Analysis:
     curve: CurveData
     elastic: ElasticResult
-    yld: YieldResult
+    yld: YieldResult | None  # None: brittle, fractured before the 0.2 % offset
     props: TensileProps
     true_strain: np.ndarray
     true_stress: np.ndarray
@@ -45,6 +45,16 @@ class Analysis:
     nu: float
     warnings: list[str]
     extrap: Extrapolation | None = None
+
+
+MIN_POINTS = 20
+
+
+def check_points(curve: CurveData) -> None:
+    """Raise a readable error for curves too short to analyse."""
+    if len(curve.stress) < MIN_POINTS:
+        raise ValueError(f"Çok az veri noktası ({len(curve.stress)}); analiz için en az {MIN_POINTS} "
+                         "nokta gerekli. Sütun seçimini kontrol et.")
 
 
 def _extrapolate(curve, props, ep, sp, fe, fs, reduction_area, alpha, warnings):
@@ -93,17 +103,30 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
             nu: float = 0.3, reduction_area: float | None = None,
             alpha: float | None = None) -> Analysis:
     """reduction_area: Z as a fraction (0..1); alpha: user blend weight, ignored if Z is valid."""
+    if not 0.0 <= nu < 0.5:
+        raise ValueError("Poisson oranı 0 ile 0.5 arasında olmalı (0.5 dahil değil).")
     s, t = curve.strain, curve.stress
+    check_points(curve)
     if stress_range is None:
         stress_range = auto_elastic_range(s, t)
     el = fit_modulus(s, t, stress_range)
-    yld = offset_yield(s, t, el)
     props = tensile_props(s, t, el)
-    ts, tt = true_curve(s, t, props.idx_uts)
+    eps0 = -el.intercept / el.E  # toe offset; true values use toe-free strain
+    ts, tt = true_curve(s, t, props.idx_uts, eps0)
+    try:
+        yld = offset_yield(s, t, el)
+    except ValueError:
+        warnings = list(curve.warnings) + list(el.warnings) + [
+            "Malzeme %0.2 akma noktasına ulaşmadan koptu (gevrek davranış). Akma dayanımı ve "
+            "plastisite tablosu yok; ANSYS'te sadece E ve ν kullan."]
+        return Analysis(curve=curve, elastic=el, yld=None, props=props, true_strain=ts,
+                        true_stress=tt, eps_p=np.array([]), sigma_p=np.array([]), hollomon=None,
+                        ludwik=None, table=pd.DataFrame(columns=COLS + ["Kaynak"]), nu=nu,
+                        warnings=warnings, extrap=None)
     luders = None
     if yld.upper_yield is not None and yld.luders_end_strain is not None:
-        luders = (yld.lower_yield, yld.luders_end_strain)
-    ep, sp = plastic_true(ts, tt, el.E, yld.rp02, el.intercept, luders=luders)
+        luders = (yld.lower_yield, yld.luders_end_strain - eps0)
+    ep, sp = plastic_true(ts, tt, el.E, yld.rp02, 0.0, luders=luders)
     warnings = list(curve.warnings) + list(el.warnings)
     # hardening fits use only the work-hardening branch (Lüders plateau excluded)
     fe, fs = (ep[2:], sp[2:]) if luders else (ep, sp)

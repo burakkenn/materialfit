@@ -114,3 +114,11 @@ def test_junk_after_fracture_does_not_trigger_percent():
     c = to_engineering(pd.DataFrame({"e": strain, "s": stress}), "stress_strain", "e", "s")
     assert c.strain.max() < 1.0
     assert not any("yüzde" in w for w in c.warnings)
+
+
+def test_negative_stress_rejected():
+    import numpy as np
+    e = np.linspace(0, 0.1, 300)
+    with pytest.raises(ValueError, match="pozitif"):
+        to_engineering(pd.DataFrame({"e": e, "s": -200_000 * e}), "stress_strain", "e", "s")
+

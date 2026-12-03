@@ -22,7 +22,7 @@ Masaüstündeki **MaterialFit** kısayoluna çift tıkla. Kendi penceresinde aç
 4. **ANSYS'e aktar** — Tablo plastik gerinim 1.0'a kadar uzanır ("tahmin" satırları UTS sonrası). Workbench CSV'yi indir; Engineering Data → Plasticity → Multilinear Isotropic Hardening tablosuna yapıştır. APDL komutları da var.
 
 ## Doğrulama durumu
-- 65 otomatik test; değerleri bilinen sentetik eğrilerle (E = 200 GPa, Ludwik σ₀ = 300, K = 600, n = 0.4), gürültü ve çene boşluğu (toe) dahil. Araç bu değerleri %1–5 içinde geri buluyor.
+- 79 otomatik test; değerleri bilinen sentetik eğrilerle (E = 200 GPa, Ludwik σ₀ = 300, K = 600, n = 0.4), gürültü ve çene boşluğu (toe) dahil. Araç bu değerleri %1–5 içinde geri buluyor.
 - Belirgin akmalı (Lüders) çeliklerde ANSYS tablosu alt akmadan başlar, plato düz tutulur.
 - Gerçek açık veriyle (Al 6061-T651, QP1000 çelik) denendi, sonuçlar el kitabı değerleriyle tutarlı: bkz. `validation/README.md`.
 - UTS sonrası kısım bir tahmindir; ters FE (ANSYS ile deneyi tekrar üretme) ileride SimLink ile yapılacak.
@@ -31,7 +31,9 @@ Masaüstündeki **MaterialFit** kısayoluna çift tıkla. Kendi penceresinde aç
 - Johnson-Cook yok (yüksek gerinim hızı / sıcaklık deneyi gerekir).
 - Ekstansometre olmadan (travers verisiyle) ölçülen E genelde düşük çıkar; program 40–450 GPa dışında uyarı verir.
 - Ölçülen gerçek eğri boyun vermeye (UTS) kadar geçerlidir; sonrası Swift–Voce tahminidir.
-- Poisson oranı çekme deneyinden bulunmaz; elle girilir (varsayılan 0.30).
+- Poisson oranı çekme deneyinden bulunmaz; elle girilir (varsayılan 0.30, en fazla 0.49).
+- Gevrek malzemede (%0.2 akmaya ulaşmadan kopma) sadece E, UTS ve uzama verilir; plastisite tablosu üretilmez.
+- Analiz için en az 20 veri noktası gerekir.
 
 ## Geliştirici notu
 ```

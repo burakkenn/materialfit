@@ -43,7 +43,9 @@ def apdl_snippet(E: float, nu: float, table: pd.DataFrame, mat_id: int = 1) -> s
         "! Units: N, mm, MPa",
         f"MP,EX,{mat_id},{E:.6g}",
         f"MP,PRXY,{mat_id},{nu:g}",
-        f"TB,PLAS,{mat_id},1,{len(table)},MISO",
     ]
+    if len(table) == 0:  # brittle: elastic only
+        return "\n".join(lines)
+    lines.append(f"TB,PLAS,{mat_id},1,{len(table)},MISO")
     lines += [f"TBPT,DEFI,{ep:.6g},{sg:.6g}" for ep, sg in table[COLS].itertuples(index=False)]
     return "\n".join(lines)

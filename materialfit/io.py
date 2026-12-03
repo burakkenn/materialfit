@@ -160,6 +160,8 @@ def to_engineering(df: pd.DataFrame,
         strain, stress = x / L0, y / A0
     else:
         strain, stress = x, y
+    if stress.max() <= 0:
+        raise ValueError("Kuvvet/gerilme değerleri pozitif değil. Sütun seçimini ve veri türünü kontrol et.")
     # cut post-fracture data first, so junk after fracture can't fake "percent" strain
     i_max = int(np.argmax(stress))
     low = np.nonzero(stress[i_max:] < 0.1 * stress[i_max])[0]
