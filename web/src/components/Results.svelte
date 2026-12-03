@@ -46,7 +46,7 @@
   });
 </script>
 
-<div class="results" class:dim={app.busy && !!r} aria-busy={app.busy}>
+<div class="results" aria-busy={app.busy}>
   <h2>Sonuçlar</h2>
   {#each rows as row (row.key)}
     {#key gen}
@@ -60,21 +60,18 @@
       </div>
     {/key}
   {/each}
-  {#if r && !app.busy && r.r2 !== null}
-    <p class="r2 mono">R² (E) = {num(r.r2, 4)}</p>
-  {/if}
+  <p class="r2 mono">{r && r.r2 !== null ? `R² (E) = ${num(r.r2, 4)}` : ' '}</p>
 </div>
 
 <style>
-  .results { padding: 16px 18px; transition: opacity 150ms; }
-  .results.dim { opacity: 0.55; }
+  .results { padding: 16px 18px; }
   h2 { margin: 0 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; }
   .row { display: flex; justify-content: space-between; align-items: center; min-height: 34px; padding: 0 8px; margin: 0 -8px; border-radius: 8px; }
   .label { color: var(--muted); }
   .val { font-size: 16px; font-weight: 600; }
   .val small { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
   .skel { width: 72px; height: 12px; border-radius: 6px; background: var(--field); }
-  .r2 { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+  .r2 { margin: 6px 0 0; min-height: 18px; white-space: pre; font-size: 12px; color: var(--muted); }
   .flash { animation: flash 900ms ease-out; }
   @keyframes flash { from { background: var(--tint); } to { background: transparent; } }
 </style>

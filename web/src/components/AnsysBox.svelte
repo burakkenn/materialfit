@@ -27,7 +27,7 @@
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
-      err = e instanceof Error ? e.message : 'CSV oluşturulamadı.';
+      err = e instanceof api.ApiError ? e.message : 'CSV indirilemedi.';
     }
   }
 
@@ -41,7 +41,7 @@
       if (copyTimer) clearTimeout(copyTimer);
       copyTimer = setTimeout(() => (copied = false), 2000);
     } catch (e) {
-      err = e instanceof Error ? e.message : 'Kopyalanamadı.';
+      err = e instanceof api.ApiError ? e.message : 'Panoya kopyalanamadı.';
     }
   }
 </script>
@@ -51,7 +51,7 @@
 
   {#if brittle && res}
     <p class="brittle">
-      Plastisite tablosu yok (gevrek malzeme). Isotropic Elasticity: E = <span class="mono">{num(res.results.E, 0)} MPa</span>, ν = <span class="mono">{num(app.inputs.nu, 2)}</span>
+      Plastisite tablosu yok (gevrek malzeme). Isotropic Elasticity: E = <span class="mono">{num(res.results.E, 0)} MPa</span>, ν = <span class="mono">{num(app.inputs.nu, 2)}</span>. ANSYS'te sadece E ve ν gir.
     </p>
   {:else}
     <button class="primary btn" disabled={off} onclick={downloadCsv}><Icon name="download" size={16} /> Workbench CSV indir</button>

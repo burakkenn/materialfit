@@ -37,7 +37,7 @@
         <DropZone />
       {/if}
     </div>
-    <aside class="right" class:dim={app.pending && !!app.file}>
+    <aside class="right" class:dim={(app.pending || app.busy) && !!app.file && !!app.result}>
       <section class="card enter" style="--i:2"><Results /></section>
       <section class="card enter" style="--i:3"><AnsysBox /></section>
     </aside>
