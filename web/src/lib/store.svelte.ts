@@ -82,7 +82,7 @@ export class AppState {
     }
     if (mine === this.seq) {
       this.busy = false;
-      this.pending = false;
+      this.pending = this.timer !== null;
     }
   }
 
@@ -94,37 +94,44 @@ export class AppState {
     await this.adopt(() => api.sample());
   }
 
+  private loadSeq = 0;
+
   private async adopt(fetchInfo: () => Promise<LoadInfo>): Promise<void> {
-    this.clearTimer();
-    const mine = ++this.seq;
-    this.busy = true;
+    const mineLoad = ++this.loadSeq;
+    const empty = !this.file;
+    if (empty) this.busy = true;
+    let info: LoadInfo;
     try {
-      const info = await fetchInfo();
-      if (mine !== this.seq) return;
-      const [xi, yi] = info.guess;
-      this.file = info;
-      this.result = null;
-      this.error = null;
-      this.inputs = {
-        ...defaultInputs(),
-        mode: info.mode_guess,
-        x_col: info.columns[xi] ?? '',
-        y_col: info.columns[yi] ?? '',
-        A0: info.defaults.A0,
-        L0: info.defaults.L0,
-      };
+      info = await fetchInfo();
     } catch (e) {
-      if (mine !== this.seq) return;
+      if (mineLoad !== this.loadSeq) return;
+      // A failed load changes nothing: previous file, inputs, result and timers stay as they were.
       this.error = toError(e);
-      this.busy = false;
+      if (empty) this.busy = false;
       return;
     }
+    if (mineLoad !== this.loadSeq) return;
+    this.clearTimer();
+    this.seq++; // drops any in-flight analyze of the previous file
+    const [xi, yi] = info.guess;
+    this.file = info;
+    this.result = null;
+    this.error = null;
+    this.inputs = {
+      ...defaultInputs(),
+      mode: info.mode_guess,
+      x_col: info.columns[xi] ?? '',
+      y_col: info.columns[yi] ?? '',
+      A0: info.defaults.A0,
+      L0: info.defaults.L0,
+    };
     await this.runAnalyze();
   }
 
   reset() {
     this.clearTimer();
     this.seq++;
+    this.loadSeq++;
     this.file = null;
     this.result = null;
     this.error = null;

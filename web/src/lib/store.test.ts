@@ -139,4 +139,50 @@ describe('AppState', () => {
     expect(s.result).toBeNull();
     expect(s.busy).toBe(false);
   });
+
+  it('a stale error does not clobber a newer success', async () => {
+    const s = loaded();
+    const a = deferred<api.AnalyzeResult>();
+    const b = deferred<api.AnalyzeResult>();
+    mocked.mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise);
+    const p1 = s.runAnalyze();
+    const p2 = s.runAnalyze();
+    b.resolve(res(2));
+    await p2;
+    a.reject(new api.ApiError('eski', 'A0', 422));
+    await p1;
+    expect(s.error).toBeNull();
+    expect(s.result?.results.E).toBe(2);
+  });
+
+  it('a stale success does not clear a newer error', async () => {
+    const s = loaded();
+    const a = deferred<api.AnalyzeResult>();
+    const b = deferred<api.AnalyzeResult>();
+    mocked.mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise);
+    const p1 = s.runAnalyze();
+    const p2 = s.runAnalyze();
+    b.reject(new api.ApiError('yeni', 'nu', 422));
+    await p2;
+    a.resolve(res(1));
+    await p1;
+    expect(s.error?.field).toBe('nu');
+    expect(s.result).toBeNull();
+  });
+
+  it('a failed load over a loaded file keeps result, un-dimmed and the pending recalculation', async () => {
+    const s = loaded();
+    mocked.mockResolvedValue(res(5));
+    await s.runAnalyze();
+    s.setInput('nu', 0.4); // recalculation now pending
+    (api.load as any).mockRejectedValue(new api.ApiError('Okunamadı', 'file', 422));
+    await s.loadFile(new File(['a'], 'bad.csv'));
+    expect(s.error?.field).toBe('file');
+    expect(s.file?.file_id).toBe('f1');
+    expect(s.result?.results.E).toBe(5);
+    expect(s.inputs.nu).toBe(0.4);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(mocked).toHaveBeenCalledTimes(2); // the pending analyze still ran
+    expect(s.pending).toBe(false);
+  });
 });
