@@ -2,6 +2,7 @@
   import TopStrip from './components/TopStrip.svelte';
   import DropZone from './components/DropZone.svelte';
   import RangeControl from './components/RangeControl.svelte';
+  import ChartPanel from './components/ChartPanel.svelte';
   import { app } from './lib/store.svelte';
   import { loadTheme, type Theme } from './lib/theme';
 
@@ -28,7 +29,7 @@
           error={rangeError}
           onchange={(r) => app.setInput('range', r)} />
       </section>
-      <section class="card placeholder">Grafikler (Görev 9–10).</section>
+      <section class="card"><ChartPanel /></section>
       <section class="card placeholder">Sonuç kartları (Görev 9–10).</section>
     </div>
   {/if}
