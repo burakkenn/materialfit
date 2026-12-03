@@ -6,3 +6,4 @@ __pycache__/
 validation/raw/
 docs/mockups/ui-v2/plotly.min.js
 web/node_modules/
+web/test-results/
