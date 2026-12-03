@@ -14,7 +14,7 @@
   const force = $derived(app.inputs.mode === 'force_extension');
   const errFor = (...fields: string[]) =>
     app.error && fields.includes(app.error.field) ? app.error.message : null;
-  const general = $derived(errFor('genel', 'range'));
+  const general = $derived(errFor('genel'));
 
   function picked() {
     const f = picker.files?.[0];
