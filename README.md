@@ -36,10 +36,26 @@ Masaüstündeki **MaterialFit** kısayoluna çift tıkla. Kendi penceresinde aç
 - Analiz için en az 20 veri noktası gerekir.
 
 ## Geliştirici notu
+Arayüz: Svelte 5 (`web/`), sunucu: FastAPI (`server/`). Sunucu hazır derlenmiş `web/dist/` klasörünü sunar; bu klasör repoda tutulur, kısayol için Node gerekmez.
 ```
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\pytest
-.venv\Scripts\streamlit run app.py
+npm --prefix web install
+```
+**Geliştirme** (iki terminal):
+```
+.venv\Scripts\python -m uvicorn server.main:app --port 8599
+npm --prefix web run dev
+```
+Arayüz değişince `npm --prefix web run build` ile `web/dist/` yeniden üretilip commit'lenir.
+
+**Testler**
+```
+.venv\Scripts\pytest -q            # Python (hesaplar + sunucu)
+npm --prefix web test               # arayüz birim testleri
+npm --prefix web run build          # önce derle
+npm --prefix web run e2e            # uçtan uca duman testi (Edge, 127.0.0.1:8599)
 ```
 Hesaplar `materialfit/` paketinde, arayüzden bağımsız (`materialfit.pipeline.analyze`).
+
+Eski Streamlit arayüzü `app.py` onaydan sonra silinecek.
