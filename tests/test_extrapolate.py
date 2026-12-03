@@ -10,16 +10,17 @@ E_END, S_END = 0.15, 480.0
 
 
 def test_fracture_point_bridgman():
-    r = fracture_point(0.5, 300.0, 0.1, 2e5)
+    r = fracture_point(0.5, 300.0, 0.1)
     assert r is not None
     ep_f, s_eq = r
     assert 450 < s_eq < 600  # Bridgman lowers the 600 MPa average neck stress
-    assert ep_f == pytest.approx(np.log(2) - s_eq / 2e5)
+    # Z is measured on the broken, unloaded specimen: ln(1/(1-Z)) is already plastic strain
+    assert ep_f == pytest.approx(np.log(2), abs=1e-12)
 
 
 @pytest.mark.parametrize("Z, eps_u", [(0.0, 0.1), (1.0, 0.1), (-0.2, 0.1), (0.05, 0.2)])
 def test_fracture_point_invalid(Z, eps_u):
-    assert fracture_point(Z, 300.0, eps_u, 2e5) is None
+    assert fracture_point(Z, 300.0, eps_u) is None
 
 
 def test_extend_is_continuous_and_blend_bounds():
@@ -31,16 +32,21 @@ def test_extend_is_continuous_and_blend_bounds():
 
 def test_alpha_round_trip():
     target = extend(E_END, S_END, SW, VO, 0.3, [0.8])[0]
-    a, clipped = alpha_for_point(E_END, S_END, SW, VO, 0.8, target)
+    a, status = alpha_for_point(E_END, S_END, SW, VO, 0.8, target)
     assert a == pytest.approx(0.3, abs=1e-9)
-    assert not clipped
+    assert status == "ok"
 
 
 def test_alpha_clipped_above_swift():
-    a, clipped = alpha_for_point(E_END, S_END, SW, VO, 0.8, 5000.0)
-    assert a == 1.0 and clipped
-    a, clipped = alpha_for_point(E_END, S_END, SW, VO, 0.8, 0.0)
-    assert a == 0.0 and clipped
+    a, status = alpha_for_point(E_END, S_END, SW, VO, 0.8, 5000.0)
+    assert a == 1.0 and status == "clipped"
+    a, status = alpha_for_point(E_END, S_END, SW, VO, 0.8, 0.0)
+    assert a == 0.0 and status == "clipped"
+
+
+def test_alpha_undetermined_when_models_coincide():
+    a, status = alpha_for_point(E_END, S_END, SW, SW, 0.8, 600.0)
+    assert a == 0.5 and status == "undetermined"
 
 
 def test_fracture_stress_skips_drop_tail():

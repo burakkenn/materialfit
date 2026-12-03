@@ -153,11 +153,11 @@ with st.container(border=True):
                             step=1.0, format="%.1f",
                             help="Kırık numunenin en ince yerinden ölçülen kesit daralması. "
                                  "Bilmiyorsan 0 bırak.")
-    alpha_in = None
-    if z_pct <= 0:
-        alpha_in = c2.slider("α (0 = Voce, 1 = Swift)", 0.0, 1.0, 0.5, 0.05,
-                             help="Voce: gerilme bir değerde doyar (temkinli). "
-                                  "Swift: artmaya devam eder (iyimser). Z% girilirse α otomatik bulunur.")
+    # always shown: used when Z% is empty or turns out unusable
+    alpha_in = c2.slider("α (0 = Voce, 1 = Swift)", 0.0, 1.0, 0.5, 0.05,
+                         help="Voce: gerilme bir değerde doyar (temkinli). Swift: artmaya devam eder "
+                              "(iyimser). Geçerli bir Z% girilirse α otomatik bulunur ve bu kaydırıcı "
+                              "kullanılmaz.")
     a = analyze(curve, stress_range=(lo, hi), nu=nu,
                 reduction_area=z_pct / 100 if z_pct > 0 else None, alpha=alpha_in)
     x = a.extrap
@@ -166,7 +166,7 @@ with st.container(border=True):
             st.warning(w)
     if x is not None:
         if x.alpha_source == "Z":
-            c2.metric("α (Z%'den bulundu)", f"{x.alpha:.2f}")
+            st.info(f"α = {x.alpha:.2f} — Z%'den otomatik bulundu (kaydırıcı kullanılmıyor).")
         g = np.concatenate([[x.eps_end], x.eps])
         f = _fig("UTS sonrası uzatma", "Plastik gerinim (-)", "Gerçek gerilme (MPa)")
         f.add_scatter(x=a.eps_p, y=a.sigma_p, name="Ölçülen", mode="lines", line=dict(width=3))

@@ -47,7 +47,7 @@ class Analysis:
     extrap: Extrapolation | None = None
 
 
-def _extrapolate(curve, el, props, ep, sp, fe, fs, reduction_area, alpha, warnings):
+def _extrapolate(curve, props, ep, sp, fe, fs, reduction_area, alpha, warnings):
     try:
         sw, vo = fit_swift(fe, fs), fit_voce(fe, fs)
     except (ValueError, RuntimeError) as exc:
@@ -57,7 +57,7 @@ def _extrapolate(curve, el, props, ep, sp, fe, fs, reduction_area, alpha, warnin
     frac = None
     if reduction_area is not None:
         frac = fracture_point(reduction_area, fracture_stress(curve.stress, props.idx_uts),
-                              float(np.log1p(props.uniform_elongation)), el.E)
+                              float(np.log1p(props.uniform_elongation)))
         if frac is None or frac[0] <= eps_end:
             frac = None
             warnings.append("Z% kullanılmadı: kopma gerinimi uniform uzamadan büyük olmalı "
@@ -66,19 +66,24 @@ def _extrapolate(curve, el, props, ep, sp, fe, fs, reduction_area, alpha, warnin
         warnings.append(f"Z%'den bulunan kopma gerilmesi ({frac[1]:.0f} MPa) UTS'deki gerçek "
                         f"gerilmeden ({sig_end:.0f} MPa) düşük; Z% veya kopma verisini kontrol et.")
     if frac is not None:
-        a, clipped = alpha_for_point(eps_end, sig_end, sw, vo, *frac)
+        a, status = alpha_for_point(eps_end, sig_end, sw, vo, *frac)
         source = "Z"
-        if clipped:
+        if status == "undetermined":
+            warnings.append("α belirlenemedi: Swift ve Voce bu aralıkta aynı eğriyi veriyor; α = 0.50 kullanıldı.")
+        elif status == "clipped":
             warnings.append(f"Kopma noktası Swift–Voce aralığının dışında; α = {a:.2f} ile sınırlandı.")
     elif alpha is not None:
         a, source = float(min(max(alpha, 0.0), 1.0)), "kullanıcı"
     else:
         a, source = 0.5, "varsayılan"
     if source != "Z":
-        warnings.append("UTS sonrası kısım tahmin (Swift–Voce ortalaması). Labdan kesit daralması "
-                        "Z% gelirse girerek gerçek ölçüme bağlayabilirsin.")
+        kind = "ortalaması" if source == "varsayılan" else "karışımı"
+        warnings.append(f"UTS sonrası kısım tahmin (Swift–Voce {kind}, α = {a:.2f}). Labdan kesit "
+                        "daralması Z% gelirse girerek gerçek ölçüme bağlayabilirsin.")
     eps_max = max(1.0, frac[0] if frac else 0.0)
     grid = np.geomspace(eps_end * 1.15, eps_max, 10) if eps_end * 1.15 < eps_max else np.array([])
+    if frac is not None:  # put the fracture point itself in the table
+        grid = np.unique(np.append(grid[np.abs(grid - frac[0]) > 1e-3 * frac[0]], frac[0]))
     return Extrapolation(swift=sw, voce=vo, alpha=a, alpha_source=source, eps_end=eps_end,
                          sig_end=sig_end, fracture=frac, eps_max=eps_max, eps=grid,
                          sigma=extend(eps_end, sig_end, sw, vo, a, grid))
@@ -109,7 +114,7 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
         except (ValueError, RuntimeError) as exc:
             fits[name] = None
             warnings.append(f"{name.capitalize()} uydurulamadı: {exc}")
-    ext = _extrapolate(curve, el, props, ep, sp, fe, fs, reduction_area, alpha, warnings)
+    ext = _extrapolate(curve, props, ep, sp, fe, fs, reduction_area, alpha, warnings)
     extra = (ext.eps, ext.sigma) if ext is not None else None
     return Analysis(curve=curve, elastic=el, yld=yld, props=props,
                     true_strain=ts, true_stress=tt, eps_p=ep, sigma_p=sp,

@@ -144,3 +144,31 @@ def test_saturating_voce_export_strictly_increasing():
     t = np.array(rows)
     assert np.all(np.diff(t[:, 0]) > 0) and np.all(np.diff(t[:, 1]) > 0)
     assert t[-1, 0] >= 1.0
+
+
+def test_table_passes_through_fracture_point():
+    import numpy as np
+    a = analyze(_curve(), reduction_area=0.6)
+    tab, src = _tab(a)
+    eps_pf = a.extrap.fracture[0]
+    i = int(np.argmin(np.abs(tab[:, 0] - eps_pf)))
+    assert tab[i, 0] == pytest.approx(eps_pf, abs=1e-9) and src[i] == "tahmin"
+
+
+def test_invalid_z_keeps_user_alpha():
+    a = analyze(_curve(), reduction_area=0.01, alpha=0.8)
+    assert a.extrap.alpha == 0.8 and a.extrap.alpha_source == "kullanıcı"
+
+
+def test_undetermined_alpha_message(monkeypatch):
+    import materialfit.pipeline as pl
+    monkeypatch.setattr(pl, "alpha_for_point", lambda *a, **k: (0.5, "undetermined"))
+    a = pl.analyze(_curve(), reduction_area=0.6)
+    assert any("belirlenemedi" in w for w in a.warnings)
+    assert not any("sınırlandı" in w for w in a.warnings)
+
+
+def test_estimate_warning_states_user_alpha():
+    a = analyze(_curve(), alpha=0.8)
+    w = [x for x in a.warnings if "tahmin" in x]
+    assert w and "α = 0.80" in w[0] and "ortalaması" not in w[0]

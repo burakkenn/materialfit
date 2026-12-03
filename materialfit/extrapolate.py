@@ -33,8 +33,8 @@ def fracture_stress(stress, idx_uts: int) -> float:
     return float(s[idx_uts + big[0]]) if len(big) else float(s[-1])
 
 
-def fracture_point(Z: float, eng_stress_f: float, eps_u_true: float,
-                   E: float) -> tuple[float, float] | None:
+def fracture_point(Z: float, eng_stress_f: float,
+                   eps_u_true: float) -> tuple[float, float] | None:
     """(true plastic strain, Bridgman equivalent stress) at fracture; None if Z is unusable.
 
     Z: reduction of area as a fraction (0..1). eng_stress_f: engineering stress at fracture
@@ -49,7 +49,8 @@ def fracture_point(Z: float, eng_stress_f: float, eps_u_true: float,
     a_over_R = LE_ROY * (eps_f - eps_u_true)
     R_over_a = 1.0 / a_over_R
     s_eq = s_avg / ((1.0 + 2.0 * R_over_a) * np.log(1.0 + a_over_R / 2.0))
-    return eps_f - s_eq / E, float(s_eq)
+    # Z is measured on the broken (unloaded) specimen, so eps_f is already plastic strain
+    return eps_f, float(s_eq)
 
 
 def blend(swift: FitResult, voce: FitResult, alpha: float, eps) -> np.ndarray:
@@ -73,12 +74,16 @@ def extend(eps_end: float, sig_end: float, swift: FitResult, voce: FitResult,
 
 
 def alpha_for_point(eps_end: float, sig_end: float, swift: FitResult, voce: FitResult,
-                    eps_pf: float, sig_pf: float) -> tuple[float, bool]:
-    """alpha that makes the extension pass through (eps_pf, sig_pf); (alpha, was_clipped)."""
+                    eps_pf: float, sig_pf: float) -> tuple[float, str]:
+    """alpha that makes the extension pass through (eps_pf, sig_pf).
+
+    Returns (alpha, status), status: "ok", "clipped" (outside [0, 1]) or
+    "undetermined" (Swift and Voce rise equally, any alpha gives the same curve).
+    """
     dS = predict(swift, [eps_pf])[0] - predict(swift, [eps_end])[0]
     dV = predict(voce, [eps_pf])[0] - predict(voce, [eps_end])[0]
     if abs(dS - dV) < 1e-9:
-        return 0.5, True
+        return 0.5, "undetermined"
     a = (sig_pf - sig_end - dV) / (dS - dV)
-    clipped = not 0.0 <= a <= 1.0
-    return float(min(max(a, 0.0), 1.0)), clipped
+    status = "ok" if 0.0 <= a <= 1.0 else "clipped"
+    return float(min(max(a, 0.0), 1.0)), status
