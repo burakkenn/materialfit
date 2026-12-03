@@ -11,11 +11,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from materialfit.io import guess_columns, load_table
+from materialfit.elastic import auto_elastic_range
+from materialfit.io import guess_columns, load_table, to_engineering
 from materialfit.notes import InputError
+from materialfit.pipeline import analyze, check_points
 
 from . import settings as settings_mod
 from . import store
+from .serialize import analysis_json
 
 REPO = Path(__file__).resolve().parent.parent
 SAMPLE_PATH = REPO / "samples" / "ornek_celik.csv"
@@ -25,6 +28,19 @@ FORCE_HINTS = ("kuvvet", "force", "(n)")
 
 class SettingsBody(BaseModel):
     theme: Literal["light", "dark"]
+
+
+class AnalyzeIn(BaseModel):
+    file_id: str
+    mode: Literal["stress_strain", "force_extension"]
+    x_col: str
+    y_col: str
+    A0: float | None = None
+    L0: float | None = None
+    nu: float = 0.3
+    z_pct: float | None = None
+    alpha: float | None = None
+    range: tuple[float, float] | None = None
 
 
 class SpaStaticFiles(StaticFiles):
@@ -96,6 +112,16 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None) 
         name = file.filename or "dosya"
         df = load_table(await file.read(), name)
         return describe(df, name, False)
+
+    @app.post("/api/analyze")
+    def analyze_endpoint(body: AnalyzeIn):
+        entry = store.get(body.file_id)
+        curve = to_engineering(entry.df, body.mode, body.x_col, body.y_col, A0=body.A0, L0=body.L0)
+        check_points(curve)
+        auto = auto_elastic_range(curve.strain, curve.stress)
+        z = body.z_pct / 100 if body.z_pct is not None and body.z_pct > 0 else None
+        a = analyze(curve, stress_range=body.range, nu=body.nu, reduction_area=z, alpha=body.alpha)
+        return analysis_json(a, auto)
 
     @app.post("/api/sample")
     def sample():

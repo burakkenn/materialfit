@@ -1,0 +1,100 @@
+"""Analysis -> JSON-safe dict. Pure: no FastAPI imports."""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from materialfit.extrapolate import extend
+from materialfit.hardening import predict
+from materialfit.pipeline import Analysis
+
+MAX_POINTS = 2000
+MODEL_GRID = 60
+
+
+def _f(v):
+    """Python float, or None for NaN/inf/None."""
+    if v is None:
+        return None
+    v = float(v)
+    return v if math.isfinite(v) else None
+
+
+def _list(a) -> list:
+    return [_f(v) for v in np.asarray(a, dtype=float).ravel().tolist()]
+
+
+def thin(x, y, keep: list[int], max_points: int = MAX_POINTS) -> tuple[list, list]:
+    """Uniform stride plus the indices in `keep`, original order, at most max_points points."""
+    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    n = len(x)
+    if n <= max_points:
+        return _list(x), _list(y)
+    keep_idx = sorted({int(i) for i in keep if 0 <= int(i) < n})
+    n_uniform = max(max_points - len(keep_idx), 2)
+    idx = np.unique(np.concatenate([np.linspace(0, n - 1, n_uniform).astype(int), keep_idx]))
+    return _list(x[idx]), _list(y[idx])
+
+
+def _models(a: Analysis) -> list[dict]:
+    if len(a.eps_p) == 0:
+        return []
+    grid = np.linspace(max(a.eps_p[1] if len(a.eps_p) > 1 else 1e-4, 1e-4), a.eps_p.max(), MODEL_GRID)
+    out = []
+    for fit in (a.hollomon, a.ludwik):
+        if fit is None:
+            continue
+        out.append({"model": fit.model, "params": {k: _f(v) for k, v in fit.params.items()},
+                    "r2": _f(fit.r2), "x": _list(grid), "y": _list(predict(fit, grid))})
+    return out
+
+
+def _ext(a: Analysis) -> dict | None:
+    x = a.extrap
+    if x is None:
+        return None
+    g = np.concatenate([[x.eps_end], x.eps])
+    return {
+        "alpha": _f(x.alpha), "alpha_source": x.alpha_source,
+        "eps_end": _f(x.eps_end), "sig_end": _f(x.sig_end),
+        "fracture": None if x.fracture is None else [_f(x.fracture[0]), _f(x.fracture[1])],
+        "x": _list(g),
+        "swift": _list(extend(x.eps_end, x.sig_end, x.swift, x.voce, 1.0, g)),
+        "voce": _list(extend(x.eps_end, x.sig_end, x.swift, x.voce, 0.0, g)),
+        "used": _list(extend(x.eps_end, x.sig_end, x.swift, x.voce, x.alpha, g)),
+    }
+
+
+def analysis_json(a: Analysis, auto_range: tuple[float, float]) -> dict:
+    c, el, p = a.curve, a.elastic, a.props
+    brittle = a.yld is None
+    ex, ey = thin(c.strain, c.stress, [p.idx_uts, len(c.strain) - 1])
+    n = a.hollomon.params.get("n") if a.hollomon is not None else None
+    return {
+        "results": {
+            "E": _f(el.E), "r2": _f(el.r2),
+            "rp02": None if brittle else _f(a.yld.rp02),
+            "uts": _f(p.uts), "ag": _f(p.uniform_elongation), "af": _f(p.fracture_elongation),
+            "n": _f(n),
+            "upper_yield": None if brittle else _f(a.yld.upper_yield),
+            "lower_yield": None if brittle else _f(a.yld.lower_yield),
+        },
+        "brittle": brittle,
+        "auto_range": [_f(auto_range[0]), _f(auto_range[1])],
+        "stress_max": _f(np.max(c.stress)),
+        "charts": {
+            "eng": {"strain": ex, "stress": ey},
+            "elastic": {"E": _f(el.E), "intercept": _f(el.intercept),
+                        "range": [_f(el.stress_range[0]), _f(el.stress_range[1])]},
+            "yield": None if brittle else {"strain": _f(a.yld.strain_at_rp02), "stress": _f(a.yld.rp02)},
+            "uts": {"strain": _f(c.strain[p.idx_uts]), "stress": _f(c.stress[p.idx_uts])},
+            "true": {"eps_p": _list(a.eps_p), "sigma_p": _list(a.sigma_p)},
+            "models": _models(a),
+            "ext": _ext(a),
+        },
+        "table": [{"eps": _f(r["Plastic Strain [-]"]), "sigma": _f(r["Stress [MPa]"]),
+                   "source": str(r["Kaynak"])} for _, r in a.table.iterrows()],
+        "notes": [{"text": str(w), "kind": getattr(w, "kind", "uyarı"), "area": getattr(w, "area", "genel")}
+                  for w in a.warnings],
+    }
