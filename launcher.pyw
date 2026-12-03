@@ -1,0 +1,96 @@
+"""MaterialFit'i kendi penceresinde açar (konsol penceresi yok).
+
+1. Streamlit sunucusunu arka planda, görünmez başlatır.
+2. Hazır olunca Edge'i "uygulama modu"nda açar (sekme ve adres çubuğu yok).
+3. Pencere kapanınca sunucuyu da kapatır.
+"""
+import os
+import socket
+import subprocess
+import sys
+import time
+import traceback
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+DATA = Path(os.environ.get("LOCALAPPDATA", ROOT)) / "MaterialFit"
+LOG = DATA / "launcher.log"
+NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW
+EDGE_PATHS = [
+    Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft/Edge/Application/msedge.exe",
+    Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Microsoft/Edge/Application/msedge.exe",
+]
+
+
+def free_port(preferred: int = 8502) -> int:
+    for port in [preferred] + list(range(8503, 8600)):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                continue
+    raise RuntimeError("Boş port bulunamadı.")
+
+
+def wait_ready(url: str, timeout: float = 60.0) -> bool:
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            with urllib.request.urlopen(url + "/_stcore/health", timeout=2) as r:
+                if r.status == 200:
+                    return True
+        except OSError:
+            time.sleep(0.4)
+    return False
+
+
+def message(text: str) -> None:
+    import ctypes
+    ctypes.windll.user32.MessageBoxW(None, text, "MaterialFit", 0x10)
+
+
+def main() -> None:
+    DATA.mkdir(parents=True, exist_ok=True)
+    port = free_port()
+    url = f"http://localhost:{port}"
+    python = ROOT / ".venv" / "Scripts" / "python.exe"
+    server = subprocess.Popen(
+        [str(python), "-m", "streamlit", "run", str(ROOT / "app.py"),
+         "--server.headless", "true", "--server.port", str(port),
+         "--browser.gatherUsageStats", "false"],
+        cwd=ROOT, creationflags=NO_WINDOW,
+        stdout=open(DATA / "server.log", "w", encoding="utf-8"), stderr=subprocess.STDOUT,
+    )
+    try:
+        if not wait_ready(url):
+            message("MaterialFit başlatılamadı. Ayrıntı: " + str(DATA / "server.log"))
+            return
+        edge = next((p for p in EDGE_PATHS if p.exists()), None)
+        if edge is None:
+            import webbrowser
+            webbrowser.open(url)
+            server.wait()
+            return
+        window = subprocess.Popen([
+            str(edge), f"--app={url}", f"--user-data-dir={DATA / 'edge-profile'}",
+            "--window-size=1150,950", "--no-first-run", "--no-default-browser-check",
+        ])
+        window.wait()  # returns when the MaterialFit window is closed
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            server.kill()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:  # noqa: BLE001 — no console, so log and show
+        DATA.mkdir(parents=True, exist_ok=True)
+        LOG.write_text(traceback.format_exc(), encoding="utf-8")
+        message("MaterialFit açılırken hata oluştu. Ayrıntı: " + str(LOG))
+        sys.exit(1)

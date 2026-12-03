@@ -13,7 +13,7 @@ from materialfit.pipeline import analyze
 
 SAMPLE = Path(__file__).parent / "samples" / "ornek_celik.csv"
 
-st.set_page_config(page_title="MaterialFit", layout="centered")
+st.set_page_config(page_title="MaterialFit", page_icon=str(Path(__file__).parent / "assets" / "icon.png"), layout="centered")
 st.title("MaterialFit")
 st.caption("Çekme deneyi verisinden malzeme parametreleri ve ANSYS girdisi")
 

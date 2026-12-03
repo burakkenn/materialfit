@@ -7,7 +7,9 @@
 ![Örnek veriyle ekran](docs/ekran-ornek-veri.jpg)
 
 ## Açma
-Masaüstündeki **MaterialFit** kısayoluna çift tıkla. Tarayıcıda açılır; siyah pencereyi kapatınca program kapanır. İnternete bağlanmaz, her şey bilgisayarında çalışır.
+Masaüstündeki **MaterialFit** kısayoluna çift tıkla. Kendi penceresinde açılır (Edge uygulama modu: sekme ve adres çubuğu yok); pencereyi kapatınca arkadaki sunucu da kapanır. İnternete bağlanmaz, her şey bilgisayarında çalışır.
+
+`launcher.pyw` bu işi yapar; sorun olursa kayıtlar `%LOCALAPPDATA%\MaterialFit\` içinde. Yedek yol: `MaterialFit.bat` (tarayıcıda, siyah pencereyle açar).
 
 ## Kullanım (4 adım)
 1. **Veriyi yükle** — CSV/TXT/Excel. İki tür veri:
