@@ -28,7 +28,8 @@ def multilinear_table(eps_p, sigma, max_points: int = 25, extra=None) -> pd.Data
         rows += [(float(a), float(b), "tahmin") for a, b in zip(*extra)]
     clean = [rows[0]]
     for r in rows[1:]:
-        if r[0] > clean[-1][0] and r[1] > clean[-1][1]:
+        # relative margin so rows stay strictly increasing after %.6g formatting
+        if r[0] > clean[-1][0] * (1 + 1e-4) and r[1] > clean[-1][1] * (1 + 1e-4):
             clean.append(r)
     return pd.DataFrame(clean, columns=COLS + ["Kaynak"])
 

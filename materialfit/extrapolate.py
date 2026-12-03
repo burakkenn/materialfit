@@ -14,6 +14,25 @@ from materialfit.hardening import FitResult, predict
 LE_ROY = 1.1  # a/R = 1.1 * (eps_f - eps_u), Le Roy et al. (1981)
 
 
+MIN_STEP = 1e-3  # min relative stress rise per extension point, keeps the ANSYS table strictly increasing
+
+
+def fracture_stress(stress, idx_uts: int) -> float:
+    """Engineering stress just before the fracture drop.
+
+    The fracture event is often sampled over several points (large drops); taking the
+    last kept point would land mid-drop. A single step falling more than 3 % of UTS is
+    taken as the start of fracture (necking itself drops far more gradually).
+    """
+    s = np.asarray(stress, float)
+    d = np.diff(s[idx_uts:])
+    if len(d) == 0:
+        return float(s[-1])
+    thr = 0.03 * float(s[idx_uts])
+    big = np.nonzero(-d > thr)[0]
+    return float(s[idx_uts + big[0]]) if len(big) else float(s[-1])
+
+
 def fracture_point(Z: float, eng_stress_f: float, eps_u_true: float,
                    E: float) -> tuple[float, float] | None:
     """(true plastic strain, Bridgman equivalent stress) at fracture; None if Z is unusable.
@@ -39,8 +58,18 @@ def blend(swift: FitResult, voce: FitResult, alpha: float, eps) -> np.ndarray:
 
 def extend(eps_end: float, sig_end: float, swift: FitResult, voce: FitResult,
            alpha: float, eps) -> np.ndarray:
-    """Blend shifted so it starts exactly at the last measured point."""
-    return sig_end + blend(swift, voce, alpha, eps) - blend(swift, voce, alpha, [eps_end])[0]
+    """Blend shifted so it starts exactly at the last measured point.
+
+    Each point rises at least MIN_STEP*sig_end above the previous one, so a saturating
+    Voce tail still gives a strictly increasing table after %.6g formatting.
+    """
+    e = np.asarray(eps, float)
+    out = sig_end + blend(swift, voce, alpha, e) - blend(swift, voce, alpha, [eps_end])[0]
+    prev = sig_end
+    for i in np.nonzero(e > eps_end)[0]:
+        out[i] = max(out[i], prev * (1.0 + MIN_STEP))
+        prev = out[i]
+    return out
 
 
 def alpha_for_point(eps_end: float, sig_end: float, swift: FitResult, voce: FitResult,

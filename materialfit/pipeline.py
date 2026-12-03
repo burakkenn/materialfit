@@ -9,7 +9,7 @@ import pandas as pd
 from materialfit.ansys_export import multilinear_table
 from materialfit.elastic import (ElasticResult, YieldResult, auto_elastic_range,
                                  fit_modulus, offset_yield)
-from materialfit.extrapolate import alpha_for_point, extend, fracture_point
+from materialfit.extrapolate import alpha_for_point, extend, fracture_point, fracture_stress
 from materialfit.hardening import FitResult, fit_hollomon, fit_ludwik, fit_swift, fit_voce
 from materialfit.io import CurveData
 from materialfit.tensile import TensileProps, plastic_true, tensile_props, true_curve
@@ -56,12 +56,15 @@ def _extrapolate(curve, el, props, ep, sp, fe, fs, reduction_area, alpha, warnin
     eps_end, sig_end = float(ep[-1]), float(sp[-1])
     frac = None
     if reduction_area is not None:
-        frac = fracture_point(reduction_area, float(curve.stress[-1]),
+        frac = fracture_point(reduction_area, fracture_stress(curve.stress, props.idx_uts),
                               float(np.log1p(props.uniform_elongation)), el.E)
         if frac is None or frac[0] <= eps_end:
             frac = None
             warnings.append("Z% kullanılmadı: kopma gerinimi uniform uzamadan büyük olmalı "
                             "(Z 0–100 arasında ve yeterince büyük olmalı).")
+    if frac is not None and frac[1] < sig_end:
+        warnings.append(f"Z%'den bulunan kopma gerilmesi ({frac[1]:.0f} MPa) UTS'deki gerçek "
+                        f"gerilmeden ({sig_end:.0f} MPa) düşük; Z% veya kopma verisini kontrol et.")
     if frac is not None:
         a, clipped = alpha_for_point(eps_end, sig_end, sw, vo, *frac)
         source = "Z"

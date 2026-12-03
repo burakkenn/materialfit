@@ -41,3 +41,12 @@ def test_alpha_clipped_above_swift():
     assert a == 1.0 and clipped
     a, clipped = alpha_for_point(E_END, S_END, SW, VO, 0.8, 0.0)
     assert a == 0.0 and clipped
+
+
+def test_fracture_stress_skips_drop_tail():
+    from materialfit.extrapolate import fracture_stress
+    # gradual necking drop, then the fracture event sampled over several points
+    s = np.array([100, 200, 280, 279, 277, 274, 270, 266, 262, 230, 190, 150, 110, 60, 30.0])
+    assert fracture_stress(s, 2) == 262.0
+    # data already cut right at fracture -> last point
+    assert fracture_stress(np.array([100, 200, 280, 278, 276, 274.0]), 2) == 274.0

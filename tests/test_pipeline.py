@@ -122,3 +122,25 @@ def test_no_extension_when_fits_fail():
     a = analyze(to_engineering(pd.DataFrame({"e": strain, "s": stress}), "stress_strain", "e", "s"))
     assert a.extrap is None
     assert any("uzatılamadı" in w for w in a.warnings)
+
+
+def _voce_saturating_curve():
+    import numpy as np
+    E = 200_000.0
+    ep = np.linspace(0, 0.25, 600)
+    st = 800 + 300 * (1 - np.exp(-60 * ep))
+    et = ep + st / E
+    el = np.linspace(0, 800 / E, 80)[:-1]
+    eng_e = np.concatenate([el, np.expm1(et)])
+    eng_s = np.concatenate([E * el, st / np.exp(et)])
+    return to_engineering(pd.DataFrame({"e": eng_e, "s": eng_s}), "stress_strain", "e", "s")
+
+
+def test_saturating_voce_export_strictly_increasing():
+    import numpy as np
+    from materialfit.ansys_export import workbench_csv
+    a = analyze(_voce_saturating_curve(), alpha=0.0)
+    rows = [list(map(float, ln.split(","))) for ln in workbench_csv(a.table).splitlines()[1:]]
+    t = np.array(rows)
+    assert np.all(np.diff(t[:, 0]) > 0) and np.all(np.diff(t[:, 1]) > 0)
+    assert t[-1, 0] >= 1.0
