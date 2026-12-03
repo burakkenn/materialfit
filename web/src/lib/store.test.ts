@@ -1,0 +1,142 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+vi.mock('./api', async (orig) => {
+  const real = await orig<typeof import('./api')>();
+  return { ...real, load: vi.fn(), sample: vi.fn(), analyze: vi.fn() };
+});
+
+import * as api from './api';
+import { AppState } from './store.svelte';
+
+const info: api.LoadInfo = {
+  file_id: 'f1', name: 'x.csv', rows: 100, columns: ['Kuvvet (N)', 'Uzama (mm)', 'Gerinim'],
+  guess: [1, 0], mode_guess: 'force_extension', is_sample: false, defaults: { A0: null, L0: null },
+};
+const res = (E: number) => ({ results: { E }, brittle: false, auto_range: [10, 100], stress_max: 400,
+  charts: {}, table: [], notes: [] }) as unknown as api.AnalyzeResult;
+
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((a, b) => { resolve = a; reject = b; });
+  return { promise, resolve, reject };
+}
+
+const mocked = api.analyze as unknown as ReturnType<typeof vi.fn>;
+
+function loaded(): AppState {
+  const s = new AppState();
+  s.file = info;
+  s.inputs.x_col = 'Uzama (mm)';
+  s.inputs.y_col = 'Kuvvet (N)';
+  return s;
+}
+
+beforeEach(() => { vi.useFakeTimers(); mocked.mockReset(); });
+afterEach(() => { vi.useRealTimers(); });
+
+describe('AppState', () => {
+  it('drops a stale reply that arrives after a newer one', async () => {
+    const s = loaded();
+    const first = deferred<api.AnalyzeResult>();
+    const second = deferred<api.AnalyzeResult>();
+    mocked.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const p1 = s.runAnalyze();
+    const p2 = s.runAnalyze();
+    second.resolve(res(2));
+    await p2;
+    first.resolve(res(1));
+    await p1;
+    expect(s.result?.results.E).toBe(2);
+    expect(s.busy).toBe(false);
+  });
+
+  it('debounces three setInput calls into one analyze', async () => {
+    const s = loaded();
+    mocked.mockResolvedValue(res(1));
+    s.setInput('nu', 0.31);
+    await vi.advanceTimersByTimeAsync(100);
+    s.setInput('nu', 0.32);
+    await vi.advanceTimersByTimeAsync(100);
+    s.setInput('nu', 0.33);
+    expect(mocked).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(mocked).toHaveBeenCalledTimes(1);
+    expect(mocked.mock.calls[0][0].nu).toBe(0.33);
+  });
+
+  it('keeps the previous result and exposes the field on a 422', async () => {
+    const s = loaded();
+    mocked.mockResolvedValueOnce(res(5));
+    await s.runAnalyze();
+    mocked.mockRejectedValueOnce(new api.ApiError('A₀ ve L₀ girilmeli (sıfırdan büyük).', 'A0', 422));
+    await s.runAnalyze();
+    expect(s.error).toEqual({ message: 'A₀ ve L₀ girilmeli (sıfırdan büyük).', field: 'A0' });
+    expect(s.result?.results.E).toBe(5);
+    expect(s.busy).toBe(false);
+  });
+
+  it('clears the error after a good reply', async () => {
+    const s = loaded();
+    mocked.mockRejectedValueOnce(new api.ApiError('x', 'A0', 422)).mockResolvedValueOnce(res(1));
+    await s.runAnalyze();
+    await s.runAnalyze();
+    expect(s.error).toBeNull();
+  });
+
+  it('resets range to auto when columns, mode, A0 or L0 change', () => {
+    for (const [key, val] of [['x_col', 'Gerinim'], ['y_col', 'Gerinim'], ['mode', 'stress_strain'],
+      ['A0', 80], ['L0', 40]] as const) {
+      const s = loaded();
+      s.inputs.range = [50, 150];
+      s.setInput(key, val as never);
+      expect(s.inputs.range, key).toBeNull();
+    }
+    const s = loaded();
+    s.inputs.range = [50, 150];
+    s.setInput('nu', 0.25);
+    expect(s.inputs.range).toEqual([50, 150]);
+  });
+
+  it('loadFile fills inputs from the server guess and analyzes', async () => {
+    const s = new AppState();
+    (api.load as any).mockResolvedValue(info);
+    mocked.mockResolvedValue(res(3));
+    await s.loadFile(new File(['a'], 'x.csv'));
+    expect(s.file?.file_id).toBe('f1');
+    expect(s.inputs.x_col).toBe('Uzama (mm)');
+    expect(s.inputs.y_col).toBe('Kuvvet (N)');
+    expect(s.inputs.mode).toBe('force_extension');
+    expect(s.result?.results.E).toBe(3);
+  });
+
+  it('loadSample applies sample defaults', async () => {
+    const s = new AppState();
+    (api.sample as any).mockResolvedValue({ ...info, is_sample: true, defaults: { A0: 78.5, L0: 50 } });
+    mocked.mockResolvedValue(res(3));
+    await s.loadSample();
+    expect(s.inputs.A0).toBe(78.5);
+    expect(s.inputs.L0).toBe(50);
+  });
+
+  it('a failed load reports the file error and stays empty', async () => {
+    const s = new AppState();
+    (api.load as any).mockRejectedValue(new api.ApiError('Okunamadı', 'file', 422));
+    await s.loadFile(new File(['a'], 'x.csv'));
+    expect(s.file).toBeNull();
+    expect(s.error?.field).toBe('file');
+  });
+
+  it('reset clears everything and ignores in-flight replies', async () => {
+    const s = loaded();
+    const d = deferred<api.AnalyzeResult>();
+    mocked.mockReturnValueOnce(d.promise);
+    const p = s.runAnalyze();
+    s.reset();
+    d.resolve(res(9));
+    await p;
+    expect(s.file).toBeNull();
+    expect(s.result).toBeNull();
+    expect(s.busy).toBe(false);
+  });
+});
