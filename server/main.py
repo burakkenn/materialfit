@@ -6,11 +6,12 @@ from typing import Literal
 
 from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from materialfit.ansys_export import apdl_snippet, workbench_csv
 from materialfit.elastic import auto_elastic_range
 from materialfit.io import guess_columns, load_table, to_engineering
 from materialfit.notes import InputError
@@ -75,6 +76,16 @@ def describe(df, name: str, is_sample: bool) -> dict:
     }
 
 
+def run_analysis(body: AnalyzeIn):
+    entry = store.get(body.file_id)
+    curve = to_engineering(entry.df, body.mode, body.x_col, body.y_col, A0=body.A0, L0=body.L0)
+    check_points(curve)
+    auto = auto_elastic_range(curve.strain, curve.stress)
+    z = body.z_pct / 100 if body.z_pct is not None and body.z_pct > 0 else None
+    a = analyze(curve, stress_range=body.range, nu=body.nu, reduction_area=z, alpha=body.alpha)
+    return a, auto
+
+
 def create_app(dist_dir: Path | None = None, settings_path: Path | None = None) -> FastAPI:
     app = FastAPI(title="MaterialFit")
     dist = Path(dist_dir) if dist_dir is not None else REPO / "web" / "dist"
@@ -115,13 +126,22 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None) 
 
     @app.post("/api/analyze")
     def analyze_endpoint(body: AnalyzeIn):
-        entry = store.get(body.file_id)
-        curve = to_engineering(entry.df, body.mode, body.x_col, body.y_col, A0=body.A0, L0=body.L0)
-        check_points(curve)
-        auto = auto_elastic_range(curve.strain, curve.stress)
-        z = body.z_pct / 100 if body.z_pct is not None and body.z_pct > 0 else None
-        a = analyze(curve, stress_range=body.range, nu=body.nu, reduction_area=z, alpha=body.alpha)
+        a, auto = run_analysis(body)
         return analysis_json(a, auto)
+
+    @app.post("/api/export/csv")
+    def export_csv(body: AnalyzeIn):
+        a, _ = run_analysis(body)
+        if len(a.table) == 0:
+            return error_response(
+                409, "Gevrek malzeme: plastisite tablosu yok, ANSYS'te sadece E ve ν gir.", "genel")
+        return Response(workbench_csv(a.table), media_type="text/csv",
+                        headers={"Content-Disposition": 'attachment; filename="materialfit_ansys.csv"'})
+
+    @app.post("/api/export/apdl")
+    def export_apdl(body: AnalyzeIn):
+        a, _ = run_analysis(body)
+        return {"text": apdl_snippet(a.elastic.E, a.nu, a.table)}
 
     @app.post("/api/sample")
     def sample():
