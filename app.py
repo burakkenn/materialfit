@@ -7,11 +7,13 @@ import streamlit as st
 
 from materialfit.ansys_export import apdl_snippet, workbench_csv
 from materialfit.elastic import auto_elastic_range
+from materialfit.extrapolate import extend
 from materialfit.hardening import predict
 from materialfit.io import guess_columns, load_table, to_engineering
 from materialfit.pipeline import analyze
 
 SAMPLE = Path(__file__).parent / "samples" / "ornek_celik.csv"
+EXT_KEYS = ("tahmin", "Z%", "uzatılamadı", "Swift–Voce aralığının")
 
 st.set_page_config(page_title="MaterialFit", page_icon=str(Path(__file__).parent / "assets" / "icon.png"), layout="centered")
 st.title("MaterialFit")
@@ -112,6 +114,8 @@ with st.container(border=True):
     st.plotly_chart(f, use_container_width=True)
     st.markdown(f"**E = {E / 1000:.1f} GPa** (R² = {a.elastic.r2:.4f})")
     for w in a.warnings:
+        if any(k in w for k in EXT_KEYS):
+            continue  # shown in step 3 next to the extension
         (st.info if "kesildi" in w else st.warning)(w)
 
 # ---------------- 3. Sonuçlar ----------------
@@ -143,10 +147,47 @@ with st.container(border=True):
         st.table(rows)
     st.caption("Gerçek eğri boyun vermeye (UTS) kadar hesaplanır; sonrası tek eksenli değildir.")
 
+    st.markdown("**UTS sonrası (tahmin)**")
+    c1, c2 = st.columns(2)
+    z_pct = c1.number_input("Kesit daralması Z (%)", min_value=0.0, max_value=99.0, value=0.0,
+                            step=1.0, format="%.1f",
+                            help="Kırık numunenin en ince yerinden ölçülen kesit daralması. "
+                                 "Bilmiyorsan 0 bırak.")
+    alpha_in = None
+    if z_pct <= 0:
+        alpha_in = c2.slider("α (0 = Voce, 1 = Swift)", 0.0, 1.0, 0.5, 0.05,
+                             help="Voce: gerilme bir değerde doyar (temkinli). "
+                                  "Swift: artmaya devam eder (iyimser). Z% girilirse α otomatik bulunur.")
+    a = analyze(curve, stress_range=(lo, hi), nu=nu,
+                reduction_area=z_pct / 100 if z_pct > 0 else None, alpha=alpha_in)
+    x = a.extrap
+    for w in a.warnings:
+        if any(k in w for k in EXT_KEYS):
+            st.warning(w)
+    if x is not None:
+        if x.alpha_source == "Z":
+            c2.metric("α (Z%'den bulundu)", f"{x.alpha:.2f}")
+        g = np.concatenate([[x.eps_end], x.eps])
+        f = _fig("UTS sonrası uzatma", "Plastik gerinim (-)", "Gerçek gerilme (MPa)")
+        f.add_scatter(x=a.eps_p, y=a.sigma_p, name="Ölçülen", mode="lines", line=dict(width=3))
+        for al, label in ((1.0, "Swift (üst sınır)"), (0.0, "Voce (alt sınır)")):
+            f.add_scatter(x=g, y=extend(x.eps_end, x.sig_end, x.swift, x.voce, al, g), name=label,
+                          mode="lines", opacity=0.35)
+        f.add_scatter(x=g, y=extend(x.eps_end, x.sig_end, x.swift, x.voce, x.alpha, g),
+                      name=f"Kullanılan (α = {x.alpha:.2f})", mode="lines",
+                      line=dict(dash="dash", color="orange", width=3))
+        if x.fracture is not None:
+            f.add_scatter(x=[x.fracture[0]], y=[x.fracture[1]], name="Kopma noktası (Z%)",
+                          mode="markers", marker=dict(size=12, symbol="x", color="red"))
+        st.plotly_chart(f, use_container_width=True)
+        st.caption("Boyun vermeden sonra makine verisi yerel gerilmeyi göstermez; bu kısım tahmin. "
+                   "Kopma noktası Bridgman düzeltmesiyle hesaplanır.")
+
 # ---------------- 4. ANSYS ----------------
 with st.container(border=True):
     st.subheader("4. ANSYS'e aktar")
     st.dataframe(a.table, use_container_width=True, hide_index=True)
+    st.caption("“tahmin” satırları UTS sonrası uzatmadan gelir. İndirilen dosyada Kaynak sütunu yoktur.")
     st.download_button("Workbench CSV indir", workbench_csv(a.table),
                        file_name="materialfit_ansys.csv", mime="text/csv", type="primary")
     st.caption(f"Engineering Data → Isotropic Elasticity: E = {E:.0f} MPa, ν = {nu:.2f}. "
