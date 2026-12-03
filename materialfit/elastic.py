@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from materialfit.notes import InputError, Note
+
 E_MIN, E_MAX = 40_000.0, 450_000.0  # MPa — outside this E is suspicious
 
 
@@ -14,7 +16,7 @@ class ElasticResult:
     intercept: float
     r2: float
     stress_range: tuple[float, float]
-    warnings: list[str] = field(default_factory=list)
+    warnings: list[Note] = field(default_factory=list)
 
 
 @dataclass
@@ -71,12 +73,12 @@ def fit_modulus(strain, stress, stress_range) -> ElasticResult:
     lo, hi = stress_range
     m = (t >= lo) & (t <= hi)
     if m.sum() < 2:
-        raise ValueError("Seçilen aralıkta yeterli veri noktası yok.")
+        raise InputError("Seçilen aralıkta yeterli veri noktası yok.", "range")
     E, icpt, r2 = _linfit(s[m], t[m])
     warnings = []
     if not (E_MIN <= E <= E_MAX):
-        warnings.append(f"E beklenmedik ({E / 1000:.0f} GPa). "
-                        "Makine esnekliği veya yanlış aralık olabilir.")
+        warnings.append(Note(f"E beklenmedik ({E / 1000:.0f} GPa). "
+                             "Makine esnekliği veya yanlış aralık olabilir."))
     return ElasticResult(E=E, intercept=icpt, r2=r2,
                          stress_range=(float(lo), float(hi)), warnings=warnings)
 

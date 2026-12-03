@@ -8,6 +8,8 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
+from materialfit.notes import InputError, Note
+
 X_HINTS = ("uzama", "ext", "strain", "gerinim", "dl", "disp", "elong", "deplasman")
 Y_HINTS = ("kuvvet", "force", "load", "yük", "yuk", "stress", "gerilme", "kn")
 
@@ -16,7 +18,7 @@ Y_HINTS = ("kuvvet", "force", "load", "yük", "yuk", "stress", "gerilme", "kn")
 class CurveData:
     strain: np.ndarray
     stress: np.ndarray
-    warnings: list[str] = field(default_factory=list)
+    warnings: list[Note] = field(default_factory=list)
 
 
 def _read_bytes(source) -> bytes:
@@ -116,8 +118,8 @@ def load_table(source, filename: str) -> pd.DataFrame:
     rows = [_filled(r) for r in rows]
     first = next((i for i, r in enumerate(rows) if _is_numeric_row(r)), None)
     if first is None:
-        raise ValueError("Dosyada sayısal veri bulunamadı. Sütunlarda sayı olduğundan "
-                         "ve ayraç olarak ; , veya sekme kullanıldığından emin ol.")
+        raise InputError("Dosyada sayısal veri bulunamadı. Sütunlarda sayı olduğundan "
+                         "ve ayraç olarak ; , veya sekme kullanıldığından emin ol.", "file")
     width = len(rows[first])
     names = [f"Sütun {k + 1}" for k in range(width)]
     pre = [i for i in range(first) if len(rows[i]) >= 2]
@@ -148,28 +150,30 @@ def to_engineering(df: pd.DataFrame,
                    x_col: str, y_col: str,
                    A0: float | None = None, L0: float | None = None) -> CurveData:
     """x_col = strain or extension (mm), y_col = stress (MPa) or force (N)."""
-    warnings: list[str] = []
+    warnings: list[Note] = []
     sub = df[[x_col, y_col]].dropna()
     x = sub[x_col].to_numpy(dtype=float)
     y = sub[y_col].to_numpy(dtype=float)
     if len(y) == 0:
-        raise ValueError("Seçilen sütunlarda sayısal veri yok.")
+        raise InputError("Seçilen sütunlarda sayısal veri yok.", "columns")
     if mode == "force_extension":
         if not A0 or not L0 or A0 <= 0 or L0 <= 0:
-            raise ValueError("A₀ ve L₀ girilmeli (sıfırdan büyük).")
+            raise InputError("A₀ ve L₀ girilmeli (sıfırdan büyük).",
+                             "A0" if not A0 or A0 <= 0 else "L0")
         strain, stress = x / L0, y / A0
     else:
         strain, stress = x, y
     if stress.max() <= 0:
-        raise ValueError("Kuvvet/gerilme değerleri pozitif değil. Sütun seçimini ve veri türünü kontrol et.")
+        raise InputError("Kuvvet/gerilme değerleri pozitif değil. Sütun seçimini ve veri türünü kontrol et.",
+                         "columns")
     # cut post-fracture data first, so junk after fracture can't fake "percent" strain
     i_max = int(np.argmax(stress))
     low = np.nonzero(stress[i_max:] < 0.1 * stress[i_max])[0]
     if len(low):
         end = i_max + int(low[0])
         strain, stress = strain[:end], stress[:end]
-        warnings.append("Kopma sonrası veri kesildi.")
+        warnings.append(Note("Kopma sonrası veri kesildi.", "bilgi"))
     if mode == "stress_strain" and strain.max() > 1.0:
         strain = strain / 100.0
-        warnings.insert(0, "Gerinim yüzde olarak algılandı, 100'e bölündü.")
+        warnings.insert(0, Note("Gerinim yüzde olarak algılandı, 100'e bölündü.", "bilgi"))
     return CurveData(strain=strain, stress=stress, warnings=warnings)

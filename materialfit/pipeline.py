@@ -12,6 +12,7 @@ from materialfit.elastic import (ElasticResult, YieldResult, auto_elastic_range,
 from materialfit.extrapolate import alpha_for_point, extend, fracture_point, fracture_stress
 from materialfit.hardening import FitResult, fit_hollomon, fit_ludwik, fit_swift, fit_voce
 from materialfit.io import CurveData
+from materialfit.notes import InputError, Note
 from materialfit.tensile import TensileProps, plastic_true, tensile_props, true_curve
 
 
@@ -43,7 +44,7 @@ class Analysis:
     ludwik: FitResult | None
     table: pd.DataFrame
     nu: float
-    warnings: list[str]
+    warnings: list[Note]
     extrap: Extrapolation | None = None
 
 
@@ -53,15 +54,15 @@ MIN_POINTS = 20
 def check_points(curve: CurveData) -> None:
     """Raise a readable error for curves too short to analyse."""
     if len(curve.stress) < MIN_POINTS:
-        raise ValueError(f"Çok az veri noktası ({len(curve.stress)}); analiz için en az {MIN_POINTS} "
-                         "nokta gerekli. Sütun seçimini kontrol et.")
+        raise InputError(f"Çok az veri noktası ({len(curve.stress)}); analiz için en az {MIN_POINTS} "
+                         "nokta gerekli. Sütun seçimini kontrol et.", "columns")
 
 
 def _extrapolate(curve, props, ep, sp, fe, fs, reduction_area, alpha, warnings):
     try:
         sw, vo = fit_swift(fe, fs), fit_voce(fe, fs)
     except (ValueError, RuntimeError) as exc:
-        warnings.append(f"Eğri UTS sonrasına uzatılamadı: {exc}")
+        warnings.append(Note(f"Eğri UTS sonrasına uzatılamadı: {exc}", area="uzatma"))
         return None
     eps_end, sig_end = float(ep[-1]), float(sp[-1])
     frac = None
@@ -70,26 +71,29 @@ def _extrapolate(curve, props, ep, sp, fe, fs, reduction_area, alpha, warnings):
                               float(np.log1p(props.uniform_elongation)))
         if frac is None or frac[0] <= eps_end:
             frac = None
-            warnings.append("Z% kullanılmadı: kopma gerinimi uniform uzamadan büyük olmalı "
-                            "(Z 0–100 arasında ve yeterince büyük olmalı).")
+            warnings.append(Note("Z% kullanılmadı: kopma gerinimi uniform uzamadan büyük olmalı "
+                                 "(Z 0–100 arasında ve yeterince büyük olmalı).", area="uzatma"))
     if frac is not None and frac[1] < sig_end:
-        warnings.append(f"Z%'den bulunan kopma gerilmesi ({frac[1]:.0f} MPa) UTS'deki gerçek "
-                        f"gerilmeden ({sig_end:.0f} MPa) düşük; Z% veya kopma verisini kontrol et.")
+        warnings.append(Note(f"Z%'den bulunan kopma gerilmesi ({frac[1]:.0f} MPa) UTS'deki gerçek "
+                             f"gerilmeden ({sig_end:.0f} MPa) düşük; Z% veya kopma verisini kontrol et.",
+                             area="uzatma"))
     if frac is not None:
         a, status = alpha_for_point(eps_end, sig_end, sw, vo, *frac)
         source = "Z"
         if status == "undetermined":
-            warnings.append("α belirlenemedi: Swift ve Voce bu aralıkta aynı eğriyi veriyor; α = 0.50 kullanıldı.")
+            warnings.append(Note("α belirlenemedi: Swift ve Voce bu aralıkta aynı eğriyi veriyor; "
+                                 "α = 0.50 kullanıldı.", area="uzatma"))
         elif status == "clipped":
-            warnings.append(f"Kopma noktası Swift–Voce aralığının dışında; α = {a:.2f} ile sınırlandı.")
+            warnings.append(Note(f"Kopma noktası Swift–Voce aralığının dışında; α = {a:.2f} ile sınırlandı.",
+                                 area="uzatma"))
     elif alpha is not None:
         a, source = float(min(max(alpha, 0.0), 1.0)), "kullanıcı"
     else:
         a, source = 0.5, "varsayılan"
     if source != "Z":
         kind = "ortalaması" if source == "varsayılan" else "karışımı"
-        warnings.append(f"UTS sonrası kısım tahmin (Swift–Voce {kind}, α = {a:.2f}). Labdan kesit "
-                        "daralması Z% gelirse girerek gerçek ölçüme bağlayabilirsin.")
+        warnings.append(Note(f"UTS sonrası kısım tahmin (Swift–Voce {kind}, α = {a:.2f}). Labdan kesit "
+                             "daralması Z% gelirse girerek gerçek ölçüme bağlayabilirsin.", area="uzatma"))
     eps_max = max(1.0, frac[0] if frac else 0.0)
     grid = np.geomspace(eps_end * 1.15, eps_max, 10) if eps_end * 1.15 < eps_max else np.array([])
     if frac is not None:  # put the fracture point itself in the table
@@ -104,7 +108,7 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
             alpha: float | None = None) -> Analysis:
     """reduction_area: Z as a fraction (0..1); alpha: user blend weight, ignored if Z is valid."""
     if not 0.0 <= nu < 0.5:
-        raise ValueError("Poisson oranı 0 ile 0.5 arasında olmalı (0.5 dahil değil).")
+        raise InputError("Poisson oranı 0 ile 0.5 arasında olmalı (0.5 dahil değil).", "nu")
     s, t = curve.strain, curve.stress
     check_points(curve)
     if stress_range is None:
@@ -117,8 +121,8 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
         yld = offset_yield(s, t, el)
     except ValueError:
         warnings = list(curve.warnings) + list(el.warnings) + [
-            "Malzeme %0.2 akma noktasına ulaşmadan koptu (gevrek davranış). Akma dayanımı ve "
-            "plastisite tablosu yok; ANSYS'te sadece E ve ν kullan."]
+            Note("Malzeme %0.2 akma noktasına ulaşmadan koptu (gevrek davranış). Akma dayanımı ve "
+                 "plastisite tablosu yok; ANSYS'te sadece E ve ν kullan.")]
         return Analysis(curve=curve, elastic=el, yld=None, props=props, true_strain=ts,
                         true_stress=tt, eps_p=np.array([]), sigma_p=np.array([]), hollomon=None,
                         ludwik=None, table=pd.DataFrame(columns=COLS + ["Kaynak"]), nu=nu,
@@ -136,7 +140,7 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
             fits[name] = fn(fe, fs)
         except (ValueError, RuntimeError) as exc:
             fits[name] = None
-            warnings.append(f"{name.capitalize()} uydurulamadı: {exc}")
+            warnings.append(Note(f"{name.capitalize()} uydurulamadı: {exc}"))
     ext = _extrapolate(curve, props, ep, sp, fe, fs, reduction_area, alpha, warnings)
     extra = (ext.eps, ext.sigma) if ext is not None else None
     return Analysis(curve=curve, elastic=el, yld=yld, props=props,
