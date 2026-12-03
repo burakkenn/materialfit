@@ -5,4 +5,7 @@ openpyxl
 plotly
 streamlit
 pytest
-
+fastapi
+uvicorn
+python-multipart
+httpx
