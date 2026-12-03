@@ -122,3 +122,11 @@ def test_large_upload_fast_and_thinned(tmp_path):
     assert len(eng["strain"]) <= 2000
     assert max(eng["stress"]) == float(stress.max())
     assert r.json()["results"]["uts"] == float(stress.max())
+    ch = r.json()["charts"]
+    pairs = [(ch["eng"]["strain"], ch["eng"]["stress"]), (ch["true"]["eps_p"], ch["true"]["sigma_p"])]
+    pairs += [(m["x"], m["y"]) for m in ch["models"]]
+    if ch["ext"]:
+        pairs += [(ch["ext"]["x"], ch["ext"][k]) for k in ("swift", "voce", "used")]
+    for xs, ys in pairs:
+        assert len(xs) == len(ys) <= 2000
+    assert len(ch["true"]["eps_p"]) > 100

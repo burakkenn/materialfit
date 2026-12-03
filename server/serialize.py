@@ -59,10 +59,10 @@ def _ext(a: Analysis) -> dict | None:
         "alpha": _f(x.alpha), "alpha_source": x.alpha_source,
         "eps_end": _f(x.eps_end), "sig_end": _f(x.sig_end),
         "fracture": None if x.fracture is None else [_f(x.fracture[0]), _f(x.fracture[1])],
-        "x": _list(g),
-        "swift": _list(extend(x.eps_end, x.sig_end, x.swift, x.voce, 1.0, g)),
-        "voce": _list(extend(x.eps_end, x.sig_end, x.swift, x.voce, 0.0, g)),
-        "used": _list(extend(x.eps_end, x.sig_end, x.swift, x.voce, x.alpha, g)),
+        "x": thin(g, g, [len(g) - 1])[0],
+        "swift": thin(g, extend(x.eps_end, x.sig_end, x.swift, x.voce, 1.0, g), [len(g) - 1])[1],
+        "voce": thin(g, extend(x.eps_end, x.sig_end, x.swift, x.voce, 0.0, g), [len(g) - 1])[1],
+        "used": thin(g, extend(x.eps_end, x.sig_end, x.swift, x.voce, x.alpha, g), [len(g) - 1])[1],
     }
 
 
@@ -89,7 +89,8 @@ def analysis_json(a: Analysis, auto_range: tuple[float, float]) -> dict:
                         "range": [_f(el.stress_range[0]), _f(el.stress_range[1])]},
             "yield": None if brittle else {"strain": _f(a.yld.strain_at_rp02), "stress": _f(a.yld.rp02)},
             "uts": {"strain": _f(c.strain[p.idx_uts]), "stress": _f(c.stress[p.idx_uts])},
-            "true": {"eps_p": _list(a.eps_p), "sigma_p": _list(a.sigma_p)},
+            "true": dict(zip(("eps_p", "sigma_p"),
+                             thin(a.eps_p, a.sigma_p, [len(a.eps_p) - 1] if len(a.eps_p) else []))),
             "models": _models(a),
             "ext": _ext(a),
         },
