@@ -58,4 +58,3 @@ npm --prefix web run e2e            # uçtan uca duman testi (Edge, 127.0.0.1:85
 ```
 Hesaplar `materialfit/` paketinde, arayüzden bağımsız (`materialfit.pipeline.analyze`).
 
-Eski Streamlit arayüzü `app.py` onaydan sonra silinecek.

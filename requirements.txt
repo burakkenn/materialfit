@@ -2,8 +2,6 @@
 scipy
 pandas
 openpyxl
-plotly
-streamlit
 pytest
 fastapi
 uvicorn
