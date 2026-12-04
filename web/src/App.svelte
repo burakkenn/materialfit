@@ -5,6 +5,7 @@
   import ChartPanel from './components/ChartPanel.svelte';
   import Notes from './components/Notes.svelte';
   import Results from './components/Results.svelte';
+  import Specimens from './components/Specimens.svelte';
   import AnsysBox from './components/AnsysBox.svelte';
   import { app } from './lib/store.svelte';
   import { loadTheme, type Theme } from './lib/theme';
@@ -23,21 +24,24 @@
     <div class="left" class:dim={app.pending && !!app.file}>
       {#if app.file}
         <Notes />
-        <section class="card pad enter" style="--i:0">
-          <RangeControl
-            value={app.inputs.range}
-            auto={res?.auto_range ?? [0, 1]}
-            max={res ? Math.ceil(res.stress_max) : 1}
-            disabled={!res}
-            error={rangeError}
-            onchange={(r) => app.setInput('range', r)} />
-        </section>
+        {#if !app.isAverage}
+          <section class="card pad enter" style="--i:0">
+            <RangeControl
+              value={app.inputs.range}
+              auto={res?.auto_range ?? [0, 1]}
+              max={res ? Math.ceil(res.stress_max) : 1}
+              disabled={!res}
+              error={rangeError}
+              onchange={(r) => app.setInput('range', r)} />
+          </section>
+        {/if}
         <section class="card enter" style="--i:1"><ChartPanel /></section>
       {:else}
         <DropZone />
       {/if}
     </div>
     <aside class="right" class:dim={(app.pending || app.busy) && !!app.file && !!app.result}>
+      {#if app.multi}<section class="card enter" style="--i:1"><Specimens /></section>{/if}
       <section class="card enter" style="--i:2"><Results /></section>
       <section class="card enter" style="--i:3"><AnsysBox /></section>
     </aside>

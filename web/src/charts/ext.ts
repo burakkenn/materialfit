@@ -23,7 +23,7 @@ export function extFigure(result: AnalyzeResult, c: ChartColors): Figure | null 
   layout.yaxis = axis(c, 'Gerçek gerilme, MPa', true);
   layout.shapes = [{ type: 'line', x0: x.eps_end, x1: x.eps_end, yref: 'paper', y0: 0, y1: 1,
     line: { color: c.axis, width: 1, dash: 'dot' } }];
-  layout.annotations = [{ x: x.eps_end, yref: 'paper', y: 1, text: 'UTS → tahmin', showarrow: false,
+  layout.annotations = [{ x: x.eps_end, yref: 'paper', y: 1, text: result.stats ? 'Ortak ölçümün sonu → tahmin' : 'UTS → tahmin', showarrow: false,
     xanchor: 'left', yanchor: 'top', xshift: 6, font: { family: SANS, size: 11, color: c.muted } }];
   return { data, layout };
 }

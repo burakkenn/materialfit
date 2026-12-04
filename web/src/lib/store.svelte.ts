@@ -1,7 +1,8 @@
 import * as api from './api';
-import type { AnalyzeReq, AnalyzeResult, ErrorField, LoadInfo, Mode } from './api';
+import type { AnalyzeResult, ErrorField, LoadInfo, Member, Mode, Req } from './api';
 
 export const DEBOUNCE_MS = 250;
+export const MAX_FILES = 30;
 
 export interface Inputs {
   mode: Mode;
@@ -15,6 +16,18 @@ export interface Inputs {
   range: [number, number] | null;
 }
 
+/** Inputs that belong to one specimen; nu, z_pct and alpha are shared by all of them. */
+type OwnInputs = Pick<Inputs, 'mode' | 'x_col' | 'y_col' | 'A0' | 'L0' | 'range'>;
+
+export interface Specimen {
+  info: LoadInfo;
+  own: OwnInputs;
+  included: boolean;
+}
+
+/** `view` value for the average of all included specimens. */
+export const AVERAGE = -1;
+
 type InputKey = keyof Inputs;
 /** Changing these makes the old E range meaningless, so it returns to auto. */
 const RANGE_RESET: InputKey[] = ['mode', 'x_col', 'y_col', 'A0', 'L0'];
@@ -23,6 +36,18 @@ const defaultInputs = (): Inputs => ({
   mode: 'stress_strain', x_col: '', y_col: '', A0: null, L0: null,
   nu: 0.3, z_pct: null, alpha: null, range: null,
 });
+
+function ownInputs(info: LoadInfo): OwnInputs {
+  const [xi, yi] = info.guess;
+  return {
+    mode: info.mode_guess,
+    x_col: info.columns[xi] ?? '',
+    y_col: info.columns[yi] ?? '',
+    A0: info.defaults.A0,
+    L0: info.defaults.L0,
+    range: null,
+  };
+}
 
 function toError(e: unknown): ErrorField {
   if (e instanceof api.ApiError) return { message: e.message, field: e.field };
@@ -37,12 +62,32 @@ export class AppState {
   busy = $state(false);
   /** An input changed and the recalculation has not finished yet: results are shown dimmed. */
   pending = $state(false);
+  /** Filled only when several files were loaded together; `file` and `inputs` then follow `view`. */
+  specimens = $state<Specimen[]>([]);
+  members = $state<Member[]>([]);
+  view = $state(AVERAGE);
+  /** Files left out of the last load because they could not be read. */
+  skipped = $state<string | null>(null);
   seq = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
 
-  request(): AnalyzeReq | null {
+  get multi(): boolean { return this.specimens.length > 1; }
+  get isAverage(): boolean { return this.multi && this.view === AVERAGE; }
+
+  request(): Req | null {
     if (!this.file) return null;
     const i = this.inputs;
+    if (this.isAverage) {
+      return {
+        specimens: this.specimens.map(({ info, own, included }) => ({
+          file_id: info.file_id, mode: own.mode, x_col: own.x_col, y_col: own.y_col,
+          A0: own.mode === 'force_extension' ? own.A0 : null,
+          L0: own.mode === 'force_extension' ? own.L0 : null,
+          range: own.range ? [...own.range] : null, included,
+        })),
+        nu: i.nu, z_pct: i.z_pct, alpha: i.alpha,
+      };
+    }
     return {
       file_id: this.file.file_id,
       mode: i.mode, x_col: i.x_col, y_col: i.y_col,
@@ -55,6 +100,7 @@ export class AppState {
   setInput<K extends InputKey>(key: K, value: Inputs[K]) {
     this.inputs[key] = value;
     if (RANGE_RESET.includes(key)) this.inputs.range = null;
+    this.storeOwn(key, value);
     if (!this.file) return;
     this.pending = true;
     this.clearTimer();
@@ -62,6 +108,48 @@ export class AppState {
       this.timer = null;
       void this.runAnalyze();
     }, DEBOUNCE_MS);
+  }
+
+  /** Keeps a specimen's own inputs; changed on the average screen, they apply to every specimen. */
+  private storeOwn(key: InputKey, value: unknown) {
+    if (!this.multi) return;
+    for (const s of this.isAverage ? this.specimens : [this.specimens[this.view]]) {
+      if (!(key in s.own)) return;
+      if ((key === 'x_col' || key === 'y_col') && !s.info.columns.includes(value as string)) continue;
+      (s.own as Record<string, unknown>)[key] = value;
+      if (RANGE_RESET.includes(key)) s.own.range = null;
+    }
+  }
+
+  /** Puts the shown specimen (or the values common to all) into `file` and `inputs`. */
+  private syncInputs() {
+    const s = this.specimens[Math.max(this.view, 0)];
+    const own: OwnInputs = { ...s.own, range: s.own.range ? [...s.own.range] : null };
+    if (this.isAverage) {
+      own.range = null;
+      for (const k of ['A0', 'L0'] as const) {
+        if (this.specimens.some((o) => o.own[k] !== own[k])) own[k] = null;
+      }
+    }
+    this.file = s.info;
+    this.inputs = { ...this.inputs, ...own };
+  }
+
+  /** Shows one specimen, or the average with AVERAGE. */
+  async show(view: number): Promise<void> {
+    if (!this.multi || view === this.view) return;
+    this.view = view;
+    this.result = null; // never show one specimen's numbers under another one's name
+    this.error = null;
+    this.syncInputs();
+    await this.runAnalyze();
+  }
+
+  async toggle(i: number): Promise<void> {
+    const s = this.specimens[i];
+    if (s.included && this.specimens.filter((o) => o.included).length === 1) return;
+    s.included = !s.included;
+    if (this.isAverage) await this.runAnalyze();
   }
 
   async runAnalyze(): Promise<void> {
@@ -75,6 +163,11 @@ export class AppState {
       const r = await api.analyze(req);
       if (mine !== this.seq) return;
       this.result = r;
+      if (r.members) this.members = r.members;
+      else if (this.multi && this.members[this.view]) {
+        this.members[this.view] = { E: r.results.E, uts: r.results.uts, error: null,
+          warn: r.notes.some((n) => n.kind === 'uyarı' && n.area === 'genel') };
+      }
       this.error = null;
     } catch (e) {
       if (mine !== this.seq) return;
@@ -87,45 +180,63 @@ export class AppState {
   }
 
   async loadFile(f: File): Promise<void> {
-    await this.adopt(() => api.load(f));
+    await this.adopt(async () => [await api.load(f)]);
+  }
+
+  /** Several files together are repeated tests of one material: the average is shown first. */
+  async loadFiles(files: File[]): Promise<void> {
+    if (files.length === 0) return;
+    if (files.length === 1) return this.loadFile(files[0]);
+    if (files.length > MAX_FILES) {
+      this.error = { message: `En fazla ${MAX_FILES} dosya birlikte yüklenebilir.`, field: 'file' };
+      return;
+    }
+    const sorted = [...files].sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
+    let bad: string[] = [];
+    const ok = await this.adopt(async () => {
+      const done = await Promise.allSettled(sorted.map((f) => api.load(f)));
+      const infos = done.flatMap((d) => (d.status === 'fulfilled' ? [d.value] : []));
+      if (!infos.length) throw (done[0] as PromiseRejectedResult).reason;
+      bad = sorted.filter((_, i) => done[i].status === 'rejected').map((f) => f.name);
+      return infos;
+    });
+    if (ok && bad.length) this.skipped = `Okunamadı: ${bad.join(', ')}`;
   }
 
   async loadSample(): Promise<void> {
-    await this.adopt(() => api.sample());
+    await this.adopt(async () => [await api.sample()]);
   }
 
   private loadSeq = 0;
 
-  private async adopt(fetchInfo: () => Promise<LoadInfo>): Promise<void> {
+  private async adopt(fetchInfo: () => Promise<LoadInfo[]>): Promise<boolean> {
     const mineLoad = ++this.loadSeq;
     const empty = !this.file;
     if (empty) this.busy = true;
-    let info: LoadInfo;
+    let infos: LoadInfo[];
     try {
-      info = await fetchInfo();
+      infos = await fetchInfo();
     } catch (e) {
-      if (mineLoad !== this.loadSeq) return;
+      if (mineLoad !== this.loadSeq) return false;
       // A failed load changes nothing: previous file, inputs, result and timers stay as they were.
       this.error = toError(e);
       if (empty) this.busy = false;
-      return;
+      return false;
     }
-    if (mineLoad !== this.loadSeq) return;
+    if (mineLoad !== this.loadSeq) return false;
     this.clearTimer();
     this.seq++; // drops any in-flight analyze of the previous file
-    const [xi, yi] = info.guess;
-    this.file = info;
     this.result = null;
     this.error = null;
-    this.inputs = {
-      ...defaultInputs(),
-      mode: info.mode_guess,
-      x_col: info.columns[xi] ?? '',
-      y_col: info.columns[yi] ?? '',
-      A0: info.defaults.A0,
-      L0: info.defaults.L0,
-    };
+    this.skipped = null;
+    this.members = [];
+    this.view = AVERAGE;
+    this.specimens = infos.length > 1 ? infos.map((info) => ({ info, own: ownInputs(info), included: true })) : [];
+    this.file = infos[0];
+    this.inputs = { ...defaultInputs(), ...ownInputs(infos[0]) };
+    if (this.multi) this.syncInputs();
     await this.runAnalyze();
+    return mineLoad === this.loadSeq;
   }
 
   reset() {
@@ -133,6 +244,10 @@ export class AppState {
     this.seq++;
     this.loadSeq++;
     this.file = null;
+    this.specimens = [];
+    this.members = [];
+    this.view = AVERAGE;
+    this.skipped = null;
     this.result = null;
     this.error = null;
     this.busy = false;

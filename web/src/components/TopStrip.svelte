@@ -17,8 +17,7 @@
   const general = $derived(errFor('genel'));
 
   function picked() {
-    const f = picker.files?.[0];
-    if (f) void app.loadFile(f);
+    void app.loadFiles([...(picker.files ?? [])]);
     picker.value = '';
   }
 </script>
@@ -28,18 +27,22 @@
     <h1>MaterialFit</h1>
 
     {#if app.file}
-      <span class="chip" title={app.file.name}>
+      <span class="chip" title={app.isAverage ? undefined : app.file.name}>
         <Icon name="file" size={16} />
-        <span class="name">{app.file.name}</span>
-        <span class="mono rows">{app.file.rows} satır</span>
+        {#if app.isAverage}
+          <span class="name">{app.specimens.length} numune</span>
+        {:else}
+          <span class="name">{app.file.name}</span>
+          <span class="mono rows">{app.file.rows} satır</span>
+        {/if}
       </span>
       <button onclick={() => app.reset()}><Icon name="reset" size={16} /> Boş hâle dön</button>
     {:else}
       <button class="primary" onclick={() => picker.click()}><Icon name="upload" size={16} /> Dosya yükle</button>
       <button onclick={() => app.loadSample()}><Icon name="flask" size={16} /> Örnek veri</button>
     {/if}
-    {#if errFor('file')}<span class="fileerr" role="alert">{errFor('file')}</span>{/if}
-    <input bind:this={picker} type="file" accept=".csv,.txt,.xlsx,.xls" hidden onchange={picked} />
+    {#if errFor('file') ?? app.skipped}<span class="fileerr" role="alert">{errFor('file') ?? app.skipped}</span>{/if}
+    <input bind:this={picker} type="file" accept=".csv,.txt,.xlsx,.xls" multiple hidden onchange={picked} />
 
     <div class="seg" role="group" aria-label="Veri türü">
       <button class:on={!force} disabled={off} onclick={() => app.setInput('mode', 'stress_strain')}>Gerilme–Birim şekil</button>
@@ -92,7 +95,7 @@
     padding: 6px 12px; border-radius: 999px; background: var(--tint); color: var(--accent-ink);
   }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-  .rows { font-size: 12px; color: var(--muted); }
+  .rows { flex: none; white-space: nowrap; font-size: 12px; color: var(--muted); }
   .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); }
   .seg button { background: transparent; padding: 5px 14px; }
   .seg button.on { background: var(--tab-active); color: var(--tab-active-ink); }

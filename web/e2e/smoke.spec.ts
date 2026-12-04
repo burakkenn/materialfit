@@ -38,3 +38,41 @@ test('smoke: sample → results → export → theme', async ({ page }) => {
   );
   expect(outside).toEqual([]);
 });
+
+test('several specimens: average → one specimen → back', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const [head, ...rows] = (await readFile('../samples/ornek_celik.csv', 'utf8')).trim().split(/\r?\n/);
+  const sep = head.includes(';') ? ';' : ',';
+  const forceCol = head.split(sep).findIndex((h) => /kuvvet|force/i.test(h));
+  const files = [1, 1.03, 0.96].map((k, i) => ({
+    name: `deney${i + 1}.csv`, mimeType: 'text/csv',
+    buffer: Buffer.from([head, ...rows.map((r) => r.split(sep)
+      .map((v, c) => (c === forceCol ? String(Number(v.replace(',', '.')) * k) : v)).join(sep))].join('\n')),
+  }));
+
+  await page.goto('/');
+  await page.locator('input[type=file]').first().setInputFiles(files);
+  // Force data needs A₀ and L₀; typed once on the average screen, they apply to all three.
+  await page.getByLabel('A₀ (mm²)').fill('78.5');
+  await page.getByLabel('L₀ (mm)').fill('50');
+  await expect(page.getByText('Ortalama (3 numune)')).toBeVisible();
+  await expect(page.locator('.results')).toContainText('±');
+  await page.screenshot({ path: 'test-results/ortalama.png' });
+
+  await page.getByRole('button', { name: 'Numuneler (3)' }).click();
+  await page.getByRole('button', { name: /deney2\.csv/ }).click();
+  await expect(page.getByRole('heading', { name: 'Sonuçlar' })).toBeVisible();
+  await expect(page.locator('.results')).not.toContainText('±');
+  await page.screenshot({ path: 'test-results/numune.png' });
+
+  await page.getByRole('button', { name: 'Ortalama', exact: true }).click();
+  await page.getByLabel('deney3.csv ortalamaya dahil').uncheck();
+  await expect(page.getByText('Ortalama (2 numune)')).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: /Workbench CSV indir/ }).click(),
+  ]);
+  expect((await readFile(await download.path(), 'utf8')).split(/\r?\n/).length).toBeGreaterThan(10);
+  expect(errors).toEqual([]);
+});

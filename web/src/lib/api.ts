@@ -41,6 +41,35 @@ export interface AnalyzeReq {
   range: [number, number] | null;
 }
 
+export interface SpecimenReq {
+  file_id: string;
+  mode: Mode;
+  x_col: string;
+  y_col: string;
+  A0: number | null;
+  L0: number | null;
+  range: [number, number] | null;
+  included: boolean;
+}
+
+/** Same field names as the server's AverageIn model. */
+export interface AverageReq {
+  specimens: SpecimenReq[];
+  nu: number;
+  z_pct: number | null;
+  alpha: number | null;
+}
+
+export type Req = AnalyzeReq | AverageReq;
+
+/** One line of the specimen list. */
+export interface Member {
+  E: number | null;
+  uts: number | null;
+  warn: boolean;
+  error: string | null;
+}
+
 export interface Note {
   text: string;
   kind: 'bilgi' | 'uyarı';
@@ -60,6 +89,9 @@ export interface AnalyzeResult {
   charts: Record<string, any>;
   table: { eps: number; sigma: number; source: string }[];
   notes: Note[];
+  /** Only for the average of several specimens. */
+  stats?: { n_specimens: number; sd: Record<string, number | null> };
+  members?: Member[];
 }
 
 async function parse<T>(res: Response): Promise<T> {
@@ -86,7 +118,9 @@ async function send(url: string, init: RequestInit): Promise<Response> {
   }
 }
 
-const json = (req: AnalyzeReq): RequestInit => ({
+const isAverage = (req: Req): req is AverageReq => 'specimens' in req;
+
+const json = (req: Req): RequestInit => ({
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(req),
@@ -102,17 +136,17 @@ export async function sample(): Promise<LoadInfo> {
   return parse<LoadInfo>(await send('/api/sample', { method: 'POST' }));
 }
 
-export async function analyze(req: AnalyzeReq): Promise<AnalyzeResult> {
-  return parse<AnalyzeResult>(await send('/api/analyze', json(req)));
+export async function analyze(req: Req): Promise<AnalyzeResult> {
+  return parse<AnalyzeResult>(await send(isAverage(req) ? '/api/average' : '/api/analyze', json(req)));
 }
 
-export async function exportCsv(req: AnalyzeReq): Promise<Blob> {
-  const res = await send('/api/export/csv', json(req));
+export async function exportCsv(req: Req): Promise<Blob> {
+  const res = await send(isAverage(req) ? '/api/average/csv' : '/api/export/csv', json(req));
   if (!res.ok) throw await toError(res);
   return res.blob();
 }
 
-export async function exportApdl(req: AnalyzeReq): Promise<string> {
-  const body = await parse<{ text: string }>(await send('/api/export/apdl', json(req)));
+export async function exportApdl(req: Req): Promise<string> {
+  const body = await parse<{ text: string }>(await send(isAverage(req) ? '/api/average/apdl' : '/api/export/apdl', json(req)));
   return body.text;
 }

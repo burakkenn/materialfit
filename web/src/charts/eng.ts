@@ -35,8 +35,11 @@ export function engFigure(result: AnalyzeResult, range: [number, number], c: Cha
   const e0 = Math.max(eAt(0), 0);
   const eLine = [e0, eAt(top)];
   const eLineY = eLine.map((x) => E * (x / 100) + b);
-  const main = { x: xs, y: ys, name: 'Ölçüm', mode: 'lines', line: { color: c.s1, width: 2.5 }, hoverinfo: 'none' };
-  const data: Record<string, any>[] = [main, lines(eLine, eLineY, 'E doğrusu', c.s3, 1.5, 'dash')];
+  const others: Record<string, any>[] = (ch.others ?? []).map((o: any, i: number) =>
+    lines(o.strain.map((v: number) => v * 100), o.stress, 'Numuneler', withAlpha(c.muted, 0.45), 1, undefined,
+      { showlegend: i === 0, legendgroup: 'others' }));
+  const main = { x: xs, y: ys, name: result.stats ? 'Ortalama' : 'Ölçüm', mode: 'lines', line: { color: c.s1, width: 2.5 }, hoverinfo: 'none' };
+  const data: Record<string, any>[] = [...others, main, lines(eLine, eLineY, 'E doğrusu', c.s3, 1.5, 'dash')];
 
   let off: [number[], number[]] | null = null;
   if (yld) {
@@ -63,17 +66,17 @@ export function engFigure(result: AnalyzeResult, range: [number, number], c: Cha
   if (yld) data.push(inset({ x: [yld.strain * 100], y: [yld.stress], mode: 'markers', marker: dot(c, 8) }));
 
   const layout = baseLayout(c);
-  layout.xaxis = axis(c, 'Mühendislik gerinimi, %', false, { range: [0, Math.max(...xs, 0.1) * 1.03] });
-  layout.yaxis = axis(c, 'Gerilme, MPa', true, { range: [0, uts.stress * 1.15] });
+  layout.xaxis = axis(c, 'Mühendislik gerinimi, %', false, { range: [0, Math.max(...[xs, ...others.map((o) => o.x)].map((x) => Math.max(...x)), 0.1) * 1.03] });
+  layout.yaxis = axis(c, 'Gerilme, MPa', true, { range: [0, Math.max(uts.stress, ...others.map((o) => Math.max(...o.y))) * 1.15] });
   const ia = (o: Record<string, any>) => ({ showgrid: false, zeroline: false, showline: true, linecolor: c.axis, mirror: true,
     tickfont: { family: MONO, size: 10, color: c.muted }, ticks: '', fixedrange: true, ...o });
   layout.xaxis2 = ia({ domain: INSET.x, anchor: 'y2', range: [0, zoomMax] });
   layout.yaxis2 = ia({ domain: INSET.y, anchor: 'x2', range: [0, zTop] });
   layout.shapes = [
-    band(c, range, false), // before the inset background, so the inset box covers it
+    ...(result.stats ? [] : [band(c, range, false)]), // before the inset background, so the inset box covers it
     { type: 'rect', xref: 'paper', yref: 'paper', x0: 0.535, x1: 0.985, y0: 0.04, y1: 0.54,
       fillcolor: c.card, line: { color: c.axis, width: 1 }, layer: 'below' },
-    band(c, range, true),
+    ...(result.stats ? [] : [band(c, range, true)]),
   ];
   layout.annotations = [
     ...(yld ? [leader(c, yld.strain * 100, yld.stress, `Rp0,2 ${mpa(yld.stress)} MPa`, 70, 40)] : []),

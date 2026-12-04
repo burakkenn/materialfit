@@ -29,8 +29,7 @@
     e.preventDefault();
     depth = 0;
     dragging = false;
-    const f = e.dataTransfer?.files?.[0];
-    if (f) void app.loadFile(f);
+    void app.loadFiles([...(e.dataTransfer?.files ?? [])]);
   }
 
   onMount(() => {
@@ -47,8 +46,7 @@
   });
 
   function picked() {
-    const f = picker.files?.[0];
-    if (f) void app.loadFile(f);
+    void app.loadFiles([...(picker.files ?? [])]);
     picker.value = '';
   }
 </script>
@@ -61,7 +59,7 @@
   <section class="zone" class:dragging aria-label="Dosya bırakma alanı">
     <span class="big"><Icon name="upload" size={40} /></span>
     <h2>Çekme testi dosyanı buraya bırak</h2>
-    <p class="hint">ya da seçmek için tıkla</p>
+    <p class="hint">ya da seçmek için tıkla. Aynı malzemenin birkaç deneyini birlikte bırakırsan ortalaması alınır.</p>
     <p class="fmt mono">CSV · TXT · XLSX</p>
     <div class="actions">
       <button class="primary" onclick={() => picker.click()} disabled={app.busy}>Dosya seç</button>
@@ -72,7 +70,7 @@
     {/if}
   </section>
 {/if}
-<input bind:this={picker} type="file" accept=".csv,.txt,.xlsx,.xls" hidden onchange={picked} />
+<input bind:this={picker} type="file" accept=".csv,.txt,.xlsx,.xls" multiple hidden onchange={picked} />
 
 <style>
   .zone {

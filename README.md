@@ -16,13 +16,14 @@ Masaüstündeki **MaterialFit** kısayoluna çift tıkla. Kendi penceresinde aç
    - *Kuvvet–uzama*: kuvvet (N) ve uzama (mm) sütunları + numune kesit alanı A₀ (mm²) ve ölçü boyu L₀ (mm).
    - *Gerilme–gerinim*: gerilme (MPa) ve gerinim (yüzde verilirse otomatik 100'e bölünür).
    - Türkçe Excel çıktısı (`;` ayraç, virgüllü ondalık) okunur. Kopma sonrası veri otomatik kesilir.
+   - *Aynı malzemenin birkaç deneyi*: dosyaları birlikte bırak (en fazla 30). Ana ekranda ortalama ± sapma çıkar; **Numuneler** tuşu tek tek inceletir, tiki kaldırılan ortalamaya girmez. ANSYS'e ekranda görünen gider.
 2. **Elastik bölgeyi kontrol et** — E otomatik bulunur; kırmızı doğru eğrinin düz kısmına oturmuyorsa kaydırıcıyla aralığı düzelt.
 3. **Sonuçlar ve modeller** — E, Rp0.2, UTS, uniform ve kopma uzaması, belirgin akma varsa üst/alt akma; Hollomon ve Ludwik parametreleri, R².
    - **UTS sonrası (tahmin):** boyun vermeden sonrası makine verisinde yok. Eğri Swift (artmaya devam eder) ile Voce (doyar) karışımıyla uzatılır: α·Swift + (1−α)·Voce. Labdan kesit daralması **Z%** gelirse kopma noktası (Bridgman düzeltmesi, boyun şekli Le Roy bağıntısı) hesaplanır ve α buna göre otomatik bulunur; yoksa α = 0.5 ve kaydırıcıyla değiştirilebilir.
 4. **ANSYS'e aktar** — Tablo plastik gerinim 1.0'a kadar uzanır ("tahmin" satırları UTS sonrası). Workbench CSV'yi indir; Engineering Data → Plasticity → Multilinear Isotropic Hardening tablosuna yapıştır. APDL komutları da var.
 
 ## Doğrulama durumu
-- 137 otomatik test (pytest 108, vitest 28, Playwright e2e 1); değerleri bilinen sentetik eğrilerle (E = 200 GPa, Ludwik σ₀ = 300, K = 600, n = 0.4), gürültü ve çene boşluğu (toe) dahil. Araç bu değerleri %1–5 içinde geri buluyor.
+- 161 otomatik test (pytest 124, vitest 35, Playwright e2e 2); değerleri bilinen sentetik eğrilerle (E = 200 GPa, Ludwik σ₀ = 300, K = 600, n = 0.4), gürültü ve çene boşluğu (toe) dahil. Araç bu değerleri %1–5 içinde geri buluyor.
 - Belirgin akmalı (Lüders) çeliklerde ANSYS tablosu alt akmadan başlar, plato düz tutulur.
 - Gerçek açık veriyle (Al 6061-T651, QP1000 çelik) denendi, sonuçlar el kitabı değerleriyle tutarlı: bkz. `validation/README.md`.
 - UTS sonrası kısım bir tahmindir; ters FE (ANSYS ile deneyi tekrar üretme) ileride SimLink ile yapılacak.

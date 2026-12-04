@@ -7,16 +7,21 @@
   const res = $derived(app.result);
   const r = $derived(res?.results ?? null);
 
+  const sd = $derived(res?.stats?.sd ?? null);
+  /** Adds "± sd" on the average screen. */
+  const pm = (key: string, text: string, fmt: (v: number | null) => string) =>
+    sd && sd[key] !== null && sd[key] !== undefined ? `${text} ± ${fmt(sd[key])}` : text;
+
   type Row = { key: string; label: string; value: string; unit: string };
   const rows = $derived.by<Row[]>(() => {
     const x = r;
     const out: Row[] = [
-      { key: 'E', label: 'E', value: x ? gpa(x.E) : '', unit: 'GPa' },
-      { key: 'rp02', label: 'Rp0.2', value: x ? (res?.brittle ? '—' : mpa(x.rp02)) : '', unit: 'MPa' },
-      { key: 'uts', label: 'UTS', value: x ? mpa(x.uts) : '', unit: 'MPa' },
-      { key: 'ag', label: 'Uniform uzama', value: x ? pct(x.ag) : '', unit: '%' },
-      { key: 'af', label: 'Kopma uzaması', value: x ? pct(x.af) : '', unit: '%' },
-      { key: 'n', label: 'Hollomon n', value: x ? num(x.n, 3) : '', unit: '' },
+      { key: 'E', label: 'E', value: x ? pm('E', gpa(x.E), gpa) : '', unit: 'GPa' },
+      { key: 'rp02', label: 'Rp0.2', value: x ? (res?.brittle ? '—' : pm('rp02', mpa(x.rp02), mpa)) : '', unit: 'MPa' },
+      { key: 'uts', label: 'UTS', value: x ? pm('uts', mpa(x.uts), mpa) : '', unit: 'MPa' },
+      { key: 'ag', label: 'Uniform uzama', value: x ? pm('ag', pct(x.ag), pct) : '', unit: '%' },
+      { key: 'af', label: 'Kopma uzaması', value: x ? pm('af', pct(x.af), pct) : '', unit: '%' },
+      { key: 'n', label: 'Hollomon n', value: x ? pm('n', num(x.n, 3), (v) => num(v, 3)) : '', unit: '' },
     ];
     if (x && x.upper_yield !== null && x.lower_yield !== null) {
       out.push({ key: 'yield', label: 'Üst / alt akma', value: `${mpa(x.upper_yield)} / ${mpa(x.lower_yield)}`, unit: 'MPa' });
@@ -47,7 +52,7 @@
 </script>
 
 <div class="results" aria-busy={app.busy}>
-  <h2>Sonuçlar</h2>
+  <h2>{res?.stats ? `Ortalama (${res.stats.n_specimens} numune)` : 'Sonuçlar'}</h2>
   {#each rows as row (row.key)}
     {#key gen}
       <div class="row" class:flash={flash.has(row.key)}>
@@ -60,7 +65,7 @@
       </div>
     {/key}
   {/each}
-  <p class="r2 mono">{r && r.r2 !== null ? `R² (E) = ${num(r.r2, 4)}` : ' '}</p>
+  <p class="r2 mono">{sd ? '± numuneler arası sapma' : r && r.r2 !== null ? `R² (E) = ${num(r.r2, 4)}` : ' '}</p>
 </div>
 
 <style>

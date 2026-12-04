@@ -148,7 +148,7 @@
 
   $effect(() => {
     const f = fig;
-    const key = `${tab}|${themeTick}`;
+    const key = `${tab}|${themeTick}|${res?.stats ? 'avg' : 'one'}`;
     untrack(() => schedule(f, key));
   });
 
@@ -199,7 +199,7 @@
       {#each TABS as [t, label]}
         <span title={isDisabled(t) ? disabledTip : undefined}>
           <button type="button" role="tab" aria-selected={tab === t} disabled={!res || isDisabled(t)} onclick={() => setTab(t)}>
-            {label}{#if ext && t !== 'ext' && !brittle}<em class="badge">tahmin</em>{/if}
+            {label}{#if ext && t === 'ext' && tab !== 'ext'}<em class="badge">tahmin</em>{/if}
           </button>
         </span>
       {/each}
