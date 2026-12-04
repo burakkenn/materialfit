@@ -1,4 +1,4 @@
-"""In-memory store for uploaded tables (last few files only)."""
+"""In-memory store for uploaded tables (recent files only)."""
 from __future__ import annotations
 
 import uuid
@@ -9,7 +9,7 @@ import pandas as pd
 
 from materialfit.notes import InputError
 
-MAX_ENTRIES = 5
+MAX_ENTRIES = 60  # two full sets of 30 specimens
 
 
 @dataclass

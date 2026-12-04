@@ -5,12 +5,14 @@ import math
 
 import numpy as np
 
+from materialfit.average import Average, toe_offset
 from materialfit.extrapolate import extend
 from materialfit.hardening import predict
 from materialfit.pipeline import Analysis
 
 MAX_POINTS = 2000
 MODEL_GRID = 60
+MEMBER_POINTS = 400
 
 
 def _f(v):
@@ -99,3 +101,24 @@ def analysis_json(a: Analysis, auto_range: tuple[float, float]) -> dict:
         "notes": [{"text": str(w), "kind": getattr(w, "kind", "uyarı"), "area": getattr(w, "area", "genel")}
                   for w in a.warnings],
     }
+
+
+def member_json(a: Analysis) -> dict:
+    return {"E": _f(a.elastic.E), "uts": _f(a.props.uts), "error": None,
+            "warn": any(getattr(w, "kind", "uyarı") == "uyarı" and getattr(w, "area", "genel") == "genel"
+                        for w in a.warnings)}
+
+
+def average_json(avg: Average, included: list[Analysis], members: list[dict]) -> dict:
+    """Same shape as analysis_json, with means in `results`, plus sd, members and the single curves."""
+    a = avg.analysis
+    out = analysis_json(a, a.elastic.stress_range)
+    out["results"].update({k: _f(v[0]) for k, v in avg.stats.items()}, r2=None)
+    out["stats"] = {"n_specimens": len(included), "sd": {k: _f(v[1]) for k, v in avg.stats.items()}}
+    out["members"] = members
+    out["charts"]["uts"] = {"strain": _f(avg.uts_strain), "stress": _f(a.props.uts)}
+    out["charts"]["others"] = []
+    for m in included:
+        x, y = thin(m.curve.strain - toe_offset(m), m.curve.stress, [m.props.idx_uts], MEMBER_POINTS)
+        out["charts"]["others"].append({"strain": x, "stress": y})
+    return out

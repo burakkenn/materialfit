@@ -1,6 +1,7 @@
 """FastAPI app for the MaterialFit UI."""
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -12,14 +13,15 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from materialfit.ansys_export import apdl_snippet, workbench_csv
+from materialfit.average import average
 from materialfit.elastic import auto_elastic_range
 from materialfit.io import guess_columns, load_table, to_engineering
-from materialfit.notes import InputError
+from materialfit.notes import InputError, Note
 from materialfit.pipeline import analyze, check_points
 
 from . import settings as settings_mod
 from . import store
-from .serialize import analysis_json
+from .serialize import analysis_json, average_json, member_json
 
 REPO = Path(__file__).resolve().parent.parent
 SAMPLE_PATH = REPO / "samples" / "ornek_celik.csv"
@@ -42,6 +44,24 @@ class AnalyzeIn(BaseModel):
     z_pct: float | None = None
     alpha: float | None = None
     range: tuple[float, float] | None = None
+
+
+class SpecimenIn(BaseModel):
+    file_id: str
+    mode: Literal["stress_strain", "force_extension"]
+    x_col: str
+    y_col: str
+    A0: float | None = None
+    L0: float | None = None
+    range: tuple[float, float] | None = None
+    included: bool = True
+
+
+class AverageIn(BaseModel):
+    specimens: list[SpecimenIn]
+    nu: float = 0.3
+    z_pct: float | None = None
+    alpha: float | None = None
 
 
 class SpaStaticFiles(StaticFiles):
@@ -81,9 +101,51 @@ def run_analysis(body: AnalyzeIn):
     curve = to_engineering(entry.df, body.mode, body.x_col, body.y_col, A0=body.A0, L0=body.L0)
     check_points(curve)
     auto = auto_elastic_range(curve.strain, curve.stress)
-    z = body.z_pct / 100 if body.z_pct is not None and body.z_pct > 0 else None
-    a = analyze(curve, stress_range=body.range, nu=body.nu, reduction_area=z, alpha=body.alpha)
+    a = analyze(curve, stress_range=body.range, nu=body.nu, reduction_area=z_fraction(body), alpha=body.alpha)
     return a, auto
+
+
+def z_fraction(body) -> float | None:
+    return body.z_pct / 100 if body.z_pct is not None and body.z_pct > 0 else None
+
+
+@lru_cache(maxsize=128)
+def analyze_specimen(file_id, mode, x_col, y_col, A0, L0, stress_range):
+    """Cached: ν, Z and α only affect the average, so changing them must not redo every specimen."""
+    curve = to_engineering(store.get(file_id).df, mode, x_col, y_col, A0=A0, L0=L0)
+    return analyze(curve, stress_range=stress_range)
+
+
+def run_average(body: AverageIn):
+    """(average, included analyses, one summary per specimen). Unusable specimens are skipped and noted."""
+    members, included, names, notes, first_error = [], [], [], [], None
+    for s in body.specimens:
+        try:
+            a = analyze_specimen(s.file_id, s.mode, s.x_col, s.y_col, s.A0, s.L0, s.range)
+            name = store.get(s.file_id).name
+        except InputError as exc:
+            members.append({"E": None, "uts": None, "warn": True, "error": str(exc)})
+            if s.included:
+                first_error = first_error or exc
+                notes.append(Note(f"{len(members)}. numune hesaplanamadı, ortalamaya girmedi: {exc}"))
+            continue
+        members.append(member_json(a))
+        if s.included:
+            included.append(a)
+            names.append(name)
+    if not included:
+        raise first_error or InputError("En az bir numune seçili olmalı.", "genel")
+    avg = average(included, names, nu=body.nu, reduction_area=z_fraction(body), alpha=body.alpha)
+    avg.analysis.warnings[:0] = notes
+    return avg, included, members
+
+
+def csv_response(a) -> Response:
+    if len(a.table) == 0:
+        return error_response(
+            409, "Gevrek malzeme: plastisite tablosu yok, ANSYS'te sadece E ve ν gir.", "genel")
+    return Response(workbench_csv(a.table), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="materialfit_ansys.csv"'})
 
 
 def create_app(dist_dir: Path | None = None, settings_path: Path | None = None) -> FastAPI:
@@ -131,16 +193,24 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None) 
 
     @app.post("/api/export/csv")
     def export_csv(body: AnalyzeIn):
-        a, _ = run_analysis(body)
-        if len(a.table) == 0:
-            return error_response(
-                409, "Gevrek malzeme: plastisite tablosu yok, ANSYS'te sadece E ve ν gir.", "genel")
-        return Response(workbench_csv(a.table), media_type="text/csv",
-                        headers={"Content-Disposition": 'attachment; filename="materialfit_ansys.csv"'})
+        return csv_response(run_analysis(body)[0])
 
     @app.post("/api/export/apdl")
     def export_apdl(body: AnalyzeIn):
         a, _ = run_analysis(body)
+        return {"text": apdl_snippet(a.elastic.E, a.nu, a.table)}
+
+    @app.post("/api/average")
+    def average_endpoint(body: AverageIn):
+        return average_json(*run_average(body))
+
+    @app.post("/api/average/csv")
+    def average_csv(body: AverageIn):
+        return csv_response(run_average(body)[0].analysis)
+
+    @app.post("/api/average/apdl")
+    def average_apdl(body: AverageIn):
+        a = run_average(body)[0].analysis
         return {"text": apdl_snippet(a.elastic.E, a.nu, a.table)}
 
     @app.post("/api/sample")

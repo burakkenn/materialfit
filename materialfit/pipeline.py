@@ -58,7 +58,7 @@ def check_points(curve: CurveData) -> None:
                          "nokta gerekli. Sütun seçimini kontrol et.", "columns")
 
 
-def _extrapolate(curve, props, ep, sp, fe, fs, reduction_area, alpha, warnings):
+def _extrapolate(eng_f, eps_u, ep, sp, fe, fs, reduction_area, alpha, warnings):
     try:
         sw, vo = fit_swift(fe, fs), fit_voce(fe, fs)
     except (ValueError, RuntimeError) as exc:
@@ -67,8 +67,7 @@ def _extrapolate(curve, props, ep, sp, fe, fs, reduction_area, alpha, warnings):
     eps_end, sig_end = float(ep[-1]), float(sp[-1])
     frac = None
     if reduction_area is not None:
-        frac = fracture_point(reduction_area, fracture_stress(curve.stress, props.idx_uts),
-                              float(np.log1p(props.uniform_elongation)))
+        frac = fracture_point(reduction_area, eng_f, eps_u)
         if frac is None or frac[0] <= eps_end:
             frac = None
             warnings.append(Note("Z% kullanılmadı: kopma gerinimi uniform uzamadan büyük olmalı "
@@ -103,6 +102,25 @@ def _extrapolate(curve, props, ep, sp, fe, fs, reduction_area, alpha, warnings):
                          sigma=extend(eps_end, sig_end, sw, vo, a, grid))
 
 
+def harden(ep, sp, luders: bool, eng_f: float, eps_u: float, reduction_area, alpha, warnings):
+    """Hardening fits, past-UTS extension and ANSYS table for one (measured or averaged) curve.
+
+    eng_f: engineering stress at fracture; eps_u: true uniform strain (both only used with Z).
+    """
+    # hardening fits use only the work-hardening branch (Lüders plateau excluded)
+    fe, fs = (ep[2:], sp[2:]) if luders else (ep, sp)
+    fits = {}
+    for name, fn in (("hollomon", fit_hollomon), ("ludwik", fit_ludwik)):
+        try:
+            fits[name] = fn(fe, fs)
+        except (ValueError, RuntimeError) as exc:
+            fits[name] = None
+            warnings.append(Note(f"{name.capitalize()} uydurulamadı: {exc}"))
+    ext = _extrapolate(eng_f, eps_u, ep, sp, fe, fs, reduction_area, alpha, warnings)
+    extra = (ext.eps, ext.sigma) if ext is not None else None
+    return fits["hollomon"], fits["ludwik"], ext, multilinear_table(ep, sp, extra=extra)
+
+
 def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
             nu: float = 0.3, reduction_area: float | None = None,
             alpha: float | None = None) -> Analysis:
@@ -132,19 +150,10 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
         luders = (yld.lower_yield, yld.luders_end_strain - eps0)
     ep, sp = plastic_true(ts, tt, el.E, yld.rp02, 0.0, luders=luders)
     warnings = list(curve.warnings) + list(el.warnings)
-    # hardening fits use only the work-hardening branch (Lüders plateau excluded)
-    fe, fs = (ep[2:], sp[2:]) if luders else (ep, sp)
-    fits = {}
-    for name, fn in (("hollomon", fit_hollomon), ("ludwik", fit_ludwik)):
-        try:
-            fits[name] = fn(fe, fs)
-        except (ValueError, RuntimeError) as exc:
-            fits[name] = None
-            warnings.append(Note(f"{name.capitalize()} uydurulamadı: {exc}"))
-    ext = _extrapolate(curve, props, ep, sp, fe, fs, reduction_area, alpha, warnings)
-    extra = (ext.eps, ext.sigma) if ext is not None else None
+    hollomon, ludwik, ext, table = harden(
+        ep, sp, luders is not None, fracture_stress(curve.stress, props.idx_uts),
+        float(np.log1p(props.uniform_elongation)), reduction_area, alpha, warnings)
     return Analysis(curve=curve, elastic=el, yld=yld, props=props,
                     true_strain=ts, true_stress=tt, eps_p=ep, sigma_p=sp,
-                    hollomon=fits["hollomon"], ludwik=fits["ludwik"],
-                    table=multilinear_table(ep, sp, extra=extra), nu=nu,
+                    hollomon=hollomon, ludwik=ludwik, table=table, nu=nu,
                     warnings=warnings, extrap=ext)
