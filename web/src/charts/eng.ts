@@ -1,6 +1,6 @@
 import type { AnalyzeResult } from '../lib/api';
 import { mpa } from '../lib/format';
-import { axis, baseLayout, dot, leader, MONO, SANS, withAlpha, type ChartColors } from './theme';
+import { axis, baseLayout, dot, leader, MONO, SANS, sdBand, withAlpha, type ChartColors } from './theme';
 
 export interface Figure { data: Record<string, any>[]; layout: Record<string, any> }
 
@@ -39,7 +39,7 @@ export function engFigure(result: AnalyzeResult, range: [number, number], c: Cha
     lines(o.strain.map((v: number) => v * 100), o.stress, 'Numuneler', withAlpha(c.muted, 0.45), 1, undefined,
       { showlegend: i === 0, legendgroup: 'others' }));
   const main = { x: xs, y: ys, name: result.stats ? 'Ortalama' : 'Ölçüm', mode: 'lines', line: { color: c.s1, width: 2.5 }, hoverinfo: 'none' };
-  const data: Record<string, any>[] = [...others, main, lines(eLine, eLineY, 'E doğrusu', c.s3, 1.5, 'dash')];
+  const data: Record<string, any>[] = [...others, ...sdBand(c, xs, ys, ch.eng.sd), main, lines(eLine, eLineY, 'E doğrusu', c.s3, 1.5, 'dash')];
 
   let off: [number[], number[]] | null = null;
   if (yld) {

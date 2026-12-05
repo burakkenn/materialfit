@@ -49,6 +49,17 @@ export function axis(c: ChartColors, title: string, horizontalGrid: boolean, ext
   };
 }
 
+/** ±1 sd band around a mean curve (two traces: lower edge, then upper edge filled down to it). */
+export function sdBand(c: ChartColors, x: number[], y: number[], sd: number[] | null | undefined): Record<string, any>[] {
+  if (!sd) return [];
+  const edge = (k: number) => y.map((v, i) => v + k * (sd[i] ?? 0));
+  const base = { x, mode: 'lines', line: { width: 0, color: c.s1 }, hoverinfo: 'skip', legendgroup: 'sd' };
+  return [
+    { ...base, y: edge(-1), name: '', showlegend: false },
+    { ...base, y: edge(1), name: '±1 sapma', fill: 'tonexty', fillcolor: withAlpha(c.s1, 0.16) },
+  ];
+}
+
 /** Round marker with a card-coloured ring (style D). */
 export function dot(c: ChartColors, size = 10): Record<string, any> {
   return { size, symbol: 'circle', color: c.ink, line: { width: 2, color: c.card } };

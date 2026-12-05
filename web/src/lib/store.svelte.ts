@@ -207,6 +207,54 @@ export class AppState {
     await this.adopt(async () => [await api.sample()]);
   }
 
+  /**
+   * Adds files to what is open: one open file becomes the first specimen of a group.
+   * New specimens copy the mode, columns, A0 and L0 that every current specimen shares.
+   */
+  async addFiles(files: File[]): Promise<void> {
+    if (!this.file || !files.length) return;
+    const i = this.inputs;
+    const base: Specimen[] = this.multi ? this.specimens : [{
+      info: this.file, included: true,
+      own: { mode: i.mode, x_col: i.x_col, y_col: i.y_col, A0: i.A0, L0: i.L0, range: i.range ? [...i.range] : null },
+    }];
+    if (base.length + files.length > MAX_FILES) {
+      this.error = { message: `En fazla ${MAX_FILES} numune olabilir (şu an ${base.length}).`, field: 'file' };
+      return;
+    }
+    const mine = ++this.loadSeq;
+    const sorted = [...files].sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
+    const done = await Promise.allSettled(sorted.map((f) => api.load(f)));
+    if (mine !== this.loadSeq) return;
+    const infos = done.flatMap((d) => (d.status === 'fulfilled' ? [d.value] : []));
+    if (!infos.length) {
+      this.error = toError((done[0] as PromiseRejectedResult).reason);
+      return;
+    }
+    const shared: Partial<OwnInputs> = {};
+    for (const k of ['mode', 'x_col', 'y_col', 'A0', 'L0'] as const) {
+      if (base.every((s) => s.own[k] === base[0].own[k])) (shared as Record<string, unknown>)[k] = base[0].own[k];
+    }
+    const added = infos.map((info) => {
+      const own = { ...ownInputs(info), ...shared };
+      if (!info.columns.includes(own.x_col) || !info.columns.includes(own.y_col)) {
+        Object.assign(own, { x_col: ownInputs(info).x_col, y_col: ownInputs(info).y_col });
+      }
+      return { info, own, included: true };
+    });
+    const bad = sorted.filter((_, k) => done[k].status === 'rejected').map((f) => f.name);
+    this.clearTimer();
+    this.seq++;
+    this.specimens = [...base, ...added];
+    this.members = [];
+    this.view = AVERAGE;
+    this.result = null;
+    this.error = null;
+    this.skipped = bad.length ? `Okunamadı: ${bad.join(', ')}` : null;
+    this.syncInputs();
+    await this.runAnalyze();
+  }
+
   private loadSeq = 0;
 
   private async adopt(fetchInfo: () => Promise<LoadInfo[]>): Promise<boolean> {

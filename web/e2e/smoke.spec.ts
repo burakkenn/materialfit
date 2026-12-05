@@ -67,8 +67,12 @@ test('several specimens: average → one specimen → back', async ({ page }) =>
   await page.screenshot({ path: 'test-results/numune.png' });
 
   await page.getByRole('button', { name: 'Ortalama', exact: true }).click();
+  await page.getByRole('button', { name: 'Numune ekle' }).click({ trial: true });
+  await page.locator('input[type=file]').nth(1).setInputFiles([{ ...files[0], name: 'deney4.csv' }]);
+  await expect(page.getByText('Ortalama (4 numune)')).toBeVisible();
+  await expect(page.getByText('±1 sapma')).toBeVisible();
   await page.getByLabel('deney3.csv ortalamaya dahil').uncheck();
-  await expect(page.getByText('Ortalama (2 numune)')).toBeVisible();
+  await expect(page.getByText('Ortalama (3 numune)')).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: /Workbench CSV indir/ }).click(),

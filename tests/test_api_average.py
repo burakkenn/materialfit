@@ -64,3 +64,22 @@ def test_thirty_files_stay_loaded(tmp_path):
     s, t = make_curve(n_points=200)
     sp = [upload_stress_strain(c, s, t) for _ in range(30)]
     assert c.post("/api/average", json={"specimens": sp}).json()["stats"]["n_specimens"] == 30
+
+
+def test_sd_band_in_charts(tmp_path):
+    c = make_client(tmp_path)
+    ch = c.post("/api/average", json=body(c)).json()["charts"]
+    assert len(ch["eng"]["sd"]) == len(ch["eng"]["stress"]) and max(ch["eng"]["sd"]) > 0
+    assert len(ch["true"]["sd"]) == len(ch["true"]["sigma_p"])
+    one = c.post("/api/average", json=body(c, n=1)).json()["charts"]
+    assert one["eng"]["sd"] is None
+
+
+def test_store_keeps_files_in_use():
+    from server import store
+    keep = store.put(None, "a", False)
+    for _ in range(store.MAX_ENTRIES - 1):
+        store.put(None, "x", False)
+    store.get(keep)
+    store.put(None, "y", False)
+    assert store.get(keep).name == "a"

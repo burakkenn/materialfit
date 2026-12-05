@@ -10,11 +10,17 @@
   let { theme = $bindable('light') }: { theme: Theme } = $props();
 
   let picker: HTMLInputElement;
+  let adder: HTMLInputElement;
   const off = $derived(!app.file);
   const force = $derived(app.inputs.mode === 'force_extension');
   const errFor = (...fields: string[]) =>
     app.error && fields.includes(app.error.field) ? app.error.message : null;
   const general = $derived(errFor('genel'));
+
+  function added() {
+    void app.addFiles([...(adder.files ?? [])]);
+    adder.value = '';
+  }
 
   function picked() {
     void app.loadFiles([...(picker.files ?? [])]);
@@ -36,6 +42,9 @@
           <span class="mono rows">{app.file.rows} satır</span>
         {/if}
       </span>
+      {#if !app.file.is_sample}
+        <button onclick={() => adder.click()} title="Aynı malzemenin başka deneylerini ekle"><Icon name="plus" size={16} /> Numune ekle</button>
+      {/if}
       <button onclick={() => app.reset()}><Icon name="reset" size={16} /> Boş hâle dön</button>
     {:else}
       <button class="primary" onclick={() => picker.click()}><Icon name="upload" size={16} /> Dosya yükle</button>
@@ -43,6 +52,7 @@
     {/if}
     {#if errFor('file') ?? app.skipped}<span class="fileerr" role="alert">{errFor('file') ?? app.skipped}</span>{/if}
     <input bind:this={picker} type="file" accept=".csv,.txt,.xlsx,.xls" multiple hidden onchange={picked} />
+    <input bind:this={adder} type="file" accept=".csv,.txt,.xlsx,.xls" multiple hidden onchange={added} />
 
     <div class="seg" role="group" aria-label="Veri türü">
       <button class:on={!force} disabled={off} onclick={() => app.setInput('mode', 'stress_strain')}>Gerilme–Birim şekil</button>

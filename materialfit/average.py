@@ -25,6 +25,8 @@ class Average:
     analysis: Analysis
     stats: dict[str, Stat]
     uts_strain: float  # mean engineering strain at UTS (the mean curve may end earlier)
+    eng_sd: np.ndarray | None = None  # sample sd of the stress at each mean-curve point (2+ specimens)
+    hard_sd: np.ndarray | None = None  # same for the true hardening curve (eps_p, sigma_p)
 
 
 def toe_offset(a: Analysis) -> float:
@@ -39,6 +41,11 @@ def _stat(values) -> Stat:
     return float(np.mean(v)), (float(np.std(v, ddof=1)) if len(v) > 1 else None), len(v)
 
 
+def _mean_sd(rows) -> tuple[np.ndarray, np.ndarray | None]:
+    rows = np.asarray(rows, float)
+    return rows.mean(axis=0), (rows.std(axis=0, ddof=1) if len(rows) > 1 else None)
+
+
 def _stats(items: list[Analysis]) -> dict[str, Stat]:
     return {
         "E": _stat(a.elastic.E for a in items),
@@ -50,7 +57,7 @@ def _stats(items: list[Analysis]) -> dict[str, Stat]:
     }
 
 
-def _mean_engineering(items: list[Analysis]) -> CurveData:
+def _mean_engineering(items: list[Analysis]) -> tuple[CurveData, np.ndarray | None]:
     """Mean engineering curve (grip slack removed) up to the earliest UTS."""
     curves = []
     for a in items:
@@ -60,10 +67,11 @@ def _mean_engineering(items: list[Analysis]) -> CurveData:
         curves.append((x, a.curve.stress[:i][first]))
     end = min(x[-1] for x, _ in curves)
     grid = np.unique(np.concatenate([np.linspace(0.0, min(0.01, end), GRID), np.linspace(0.0, end, GRID)]))
-    return CurveData(strain=grid, stress=np.mean([np.interp(grid, x, y) for x, y in curves], axis=0))
+    mean, sd = _mean_sd([np.interp(grid, x, y) for x, y in curves])
+    return CurveData(strain=grid, stress=mean), sd
 
 
-def _mean_hardening(items: list[Analysis]) -> tuple[np.ndarray, np.ndarray]:
+def _mean_hardening(items: list[Analysis]):
     """Mean true stress at equal plastic strain, up to where every specimen still has data.
 
     Sampled at the earliest-ending specimen's own points, so the fits weigh the curve
@@ -72,7 +80,7 @@ def _mean_hardening(items: list[Analysis]) -> tuple[np.ndarray, np.ndarray]:
     ref = min(items, key=lambda a: a.eps_p[-1]).eps_p
     start = min(max(a.eps_p[1] for a in items), ref[-1])  # longest Lüders plateau
     grid = np.concatenate([[0.0, start], ref[ref > start]])
-    return grid, np.mean([np.interp(grid, a.eps_p, a.sigma_p) for a in items], axis=0)
+    return (grid, *_mean_sd([np.interp(grid, a.eps_p, a.sigma_p) for a in items]))
 
 
 def average(items: list[Analysis], names: list[str], nu: float = 0.3,
@@ -88,7 +96,7 @@ def average(items: list[Analysis], names: list[str], nu: float = 0.3,
     E = st["E"][0]
     el = ElasticResult(E=E, intercept=0.0, r2=float("nan"),
                        stress_range=tuple(np.mean([a.elastic.stress_range for a in items], axis=0)))
-    curve = _mean_engineering(items)
+    curve, eng_sd = _mean_engineering(items)
     props = TensileProps(uts=uts, uniform_elongation=st["ag"][0], fracture_elongation=st["af"][0],
                          idx_uts=len(curve.strain) - 1)
     ts, tt = true_curve(curve.strain, curve.stress, props.idx_uts)
@@ -101,7 +109,7 @@ def average(items: list[Analysis], names: list[str], nu: float = 0.3,
         warnings.append(Note("Numuneler %0.2 akma noktasına ulaşmadan koptu (gevrek davranış). Akma dayanımı ve "
                              "plastisite tablosu yok; ANSYS'te sadece E ve ν kullan."))
         return Average(Analysis(**common, yld=None, eps_p=np.array([]), sigma_p=np.array([]), hollomon=None,
-                                ludwik=None, table=pd.DataFrame(columns=COLS + ["Kaynak"])), st, uts_strain)
+                                ludwik=None, table=pd.DataFrame(columns=COLS + ["Kaynak"])), st, uts_strain, eng_sd)
     if len(ductile) < len(items):
         warnings.append(Note(f"{len(items) - len(ductile)} numune gevrek koptu; akma ortalamasına ve "
                              "ANSYS tablosuna girmedi."))
@@ -116,9 +124,9 @@ def average(items: list[Analysis], names: list[str], nu: float = 0.3,
     yld = YieldResult(rp02=st["rp02"][0], strain_at_rp02=st["rp02"][0] / E + 0.002,
                       upper_yield=float(np.mean([a.yld.upper_yield for a in luders])) if both else None,
                       lower_yield=float(np.mean([a.yld.lower_yield for a in luders])) if both else None)
-    ep, sp = _mean_hardening(plastic)
+    ep, sp, hard_sd = _mean_hardening(plastic)
     hollomon, ludwik, ext, table = harden(
         ep, sp, bool(luders), float(np.mean([fracture_stress(a.curve.stress, a.props.idx_uts) for a in plastic])),
         float(np.mean([np.log1p(a.props.uniform_elongation) for a in plastic])), reduction_area, alpha, warnings)
     return Average(Analysis(**common, yld=yld, eps_p=ep, sigma_p=sp, hollomon=hollomon, ludwik=ludwik,
-                            table=table, extrap=ext), st, uts_strain)
+                            table=table, extrap=ext), st, uts_strain, eng_sd, hard_sd)

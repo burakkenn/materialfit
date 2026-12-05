@@ -118,6 +118,11 @@ def average_json(avg: Average, included: list[Analysis], members: list[dict]) ->
     out["members"] = members
     out["charts"]["uts"] = {"strain": _f(avg.uts_strain), "stress": _f(a.props.uts)}
     out["charts"]["others"] = []
+    # same index choice as thin() made for the mean curves above, so the band lines up with them
+    out["charts"]["eng"]["sd"] = None if avg.eng_sd is None else thin(
+        a.curve.strain, avg.eng_sd, [a.props.idx_uts, len(a.curve.strain) - 1])[1]
+    out["charts"]["true"]["sd"] = None if avg.hard_sd is None else thin(
+        a.eps_p, avg.hard_sd, [len(a.eps_p) - 1])[1]
     for m in included:
         x, y = thin(m.curve.strain - toe_offset(m), m.curve.stress, [m.props.idx_uts], MEMBER_POINTS)
         out["charts"]["others"].append({"strain": x, "stress": y})

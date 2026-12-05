@@ -32,6 +32,7 @@ def put(df: pd.DataFrame, name: str, is_sample: bool) -> str:
 
 def get(file_id: str) -> Entry:
     try:
+        _entries.move_to_end(file_id)  # in use: evict others first
         return _entries[file_id]
     except KeyError:
         raise InputError("Dosya bulunamadı, tekrar yükle.", "file") from None

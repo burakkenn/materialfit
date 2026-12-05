@@ -263,4 +263,26 @@ describe('several specimens', () => {
     expect(s.specimens).toHaveLength(2);
     expect(s.skipped).toContain('bozuk.csv');
   });
+
+  it('adding to one open file makes a group that keeps its inputs', async () => {
+    const s = new AppState();
+    (api.load as any).mockImplementation(async (f: File) => ({ ...info, file_id: f.name, name: f.name }));
+    mocked.mockImplementation(async (r: any) => ('specimens' in r ? avg() : res(7)));
+    await s.loadFiles([new File(['a'], 'ilk.csv')]);
+    s.setInput('A0', 78.5);
+    s.setInput('L0', 50);
+    await s.addFiles(['b.csv', 'c.csv'].map((n) => new File(['a'], n)));
+    expect(s.isAverage).toBe(true);
+    expect(last().specimens.map((x: any) => [x.file_id, x.A0, x.L0])).toEqual(
+      [['ilk.csv', 78.5, 50], ['b.csv', 78.5, 50], ['c.csv', 78.5, 50]]);
+  });
+
+  it('adding to a group appends and respects the limit', async () => {
+    const s = await three();
+    await s.addFiles([new File(['a'], 'n4.csv')]);
+    expect(s.specimens.map((x) => x.info.name)).toEqual(['n1.csv', 'n2.csv', 'n10.csv', 'n4.csv']);
+    await s.addFiles(Array.from({ length: 27 }, (_, k) => new File(['a'], `x${k}.csv`)));
+    expect(s.specimens).toHaveLength(4);
+    expect(s.error?.field).toBe('file');
+  });
 });

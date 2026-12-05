@@ -93,3 +93,15 @@ def test_luders_plateau_is_kept():
     assert m.yld.upper_yield == pytest.approx(320, abs=1)
     assert m.table.iloc[0, 1] == pytest.approx(280, abs=2)
     assert m.ludwik.params["n"] == pytest.approx(a.ludwik.params["n"], abs=0.05)
+
+
+def test_sd_band_matches_the_specimens():
+    a, b = one(sigma0=300.0), one(sigma0=340.0)
+    r = average([a, b], ["a", "b"])
+    m = r.analysis
+    e = 0.03
+    i = int(np.searchsorted(m.eps_p, e))
+    pair = [np.interp(m.eps_p[i], x.eps_p, x.sigma_p) for x in (a, b)]
+    assert r.hard_sd[i] == pytest.approx(np.std(pair, ddof=1), rel=1e-6)
+    assert len(r.eng_sd) == len(m.curve.strain) and r.eng_sd[-1] > 0
+    assert average([a], ["a"]).eng_sd is None
