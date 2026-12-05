@@ -23,3 +23,9 @@ def test_wait_ready_returns_false_when_server_exited():
             return 1
 
     assert launcher.wait_ready("http://127.0.0.1:1", Dead(), timeout=5.0) is False
+
+
+def test_window_opens_maximized():
+    args = launcher.window_args(Path("msedge.exe"), "http://127.0.0.1:8502", Path("p"))
+    assert "--start-maximized" in args and "--app=http://127.0.0.1:8502" in args
+    assert not any(a.startswith("--window-size") for a in args)

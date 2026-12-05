@@ -63,6 +63,15 @@ def server_cmd(python: Path, port: int) -> list[str]:
     return [str(python), "-m", "uvicorn", "server.main:app", "--host", "127.0.0.1", "--port", str(port)]
 
 
+def window_args(edge: Path, url: str, profile: Path) -> list[str]:
+    """Edge app window, maximized (title bar and taskbar stay visible).
+
+    Own profile per port: Edge would otherwise hand a 2nd window to the running copy and exit at once.
+    """
+    return [str(edge), f"--app={url}", f"--user-data-dir={profile}", "--start-maximized",
+            "--no-first-run", "--no-default-browser-check"]
+
+
 def message(text: str) -> None:
     import ctypes
     ctypes.windll.user32.MessageBoxW(None, text, "MaterialFit", 0x10)
@@ -88,11 +97,7 @@ def main() -> None:
             webbrowser.open(url)
             server.wait()
             return
-        window = subprocess.Popen([
-            str(edge), f"--app={url}", f"--user-data-dir={DATA / f'edge-profile-{port}'}",  # own profile per port: Edge
-            # would otherwise hand a 2nd window to the running copy and exit at once
-            "--window-size=1320,900", "--no-first-run", "--no-default-browser-check",
-        ])
+        window = subprocess.Popen(window_args(edge, url, DATA / f"edge-profile-{port}"))
         window.wait()  # returns when the MaterialFit window is closed
     finally:
         server.terminate()
