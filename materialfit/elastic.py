@@ -129,6 +129,43 @@ def fit_modulus(strain, stress, stress_range) -> ElasticResult:
                          stress_range=(float(lo), float(hi)), warnings=warnings)
 
 
+def _steepest_window(s, t):
+    """Stress window (width 10 % of the peak) where the loading curve is steepest, or None."""
+    smax = float(t.max())
+    best = None
+    for lo in np.arange(0.0, 0.5 + 1e-9, 0.02) * smax:
+        m = (t >= lo) & (t <= lo + 0.1 * smax)
+        if m.sum() < 8:
+            continue
+        slope = _linfit(s[m], t[m])[0]
+        if best is None or slope > best[0]:
+            best = (slope, float(lo), float(lo + 0.1 * smax))
+    return None if best is None else best[1:]
+
+
+def fixed_modulus(strain, stress, E: float) -> ElasticResult:
+    """E known from elsewhere (unloading loops): only place the line on the first loading.
+
+    The line goes through the steepest part of the first loading, so a slack toe at the start
+    shifts it the same way a fitted line would.
+    """
+    strain, stress = np.asarray(strain, float), np.asarray(stress, float)
+    idx = _rising_part(stress)
+    s, t = strain[idx], stress[idx]
+    rng = _steepest_window(s, t) or (0.0, 0.1 * float(t.max()))
+    m = (t >= rng[0]) & (t <= rng[1])
+    icpt = float(np.median(t[m] - E * s[m])) if m.any() else 0.0
+    res = t[m] - (E * s[m] + icpt)
+    ss = float(np.sum((t[m] - t[m].mean()) ** 2)) if m.any() else 0.0
+    r2 = 1.0 - float(np.sum(res ** 2)) / ss if ss > 0 else 0.0
+    warnings = [Note(f"E = {E / 1000:.0f} GPa boşaltma eğimlerinden alındı (ilk yüklemedeki eğim yerine). "
+                     "E aralığını elle seçersen ilk yüklemeden hesaplanır.", "bilgi")]
+    if not (E_MIN <= E <= E_MAX):
+        warnings.append(Note(f"E beklenmedik ({E / 1000:.0f} GPa). "
+                             "Makine esnekliği veya yanlış aralık olabilir."))
+    return ElasticResult(E=float(E), intercept=icpt, r2=r2, stress_range=rng, warnings=warnings)
+
+
 def _median5(x):
     pad = np.pad(x, 2, mode="edge")
     return np.median(np.lib.stride_tricks.sliding_window_view(pad, 5), axis=1)

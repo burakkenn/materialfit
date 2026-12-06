@@ -14,7 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from materialfit.ansys_export import apdl_snippet, workbench_csv
 from materialfit.average import average
-from materialfit.elastic import auto_elastic_range
+from materialfit.elastic import auto_elastic_range, fixed_modulus
 from materialfit.io import guess_columns, guess_continuation, load_table, to_engineering
 from materialfit.notes import InputError, Note
 from materialfit.pipeline import analyze, check_points
@@ -105,8 +105,11 @@ def run_analysis(body: AnalyzeIn):
     curve = to_engineering(entry.df, body.mode, body.x_col, body.y_col, A0=body.A0, L0=body.L0,
                            x2_col=body.x2_col)
     check_points(curve)
-    auto = auto_elastic_range(curve.strain, curve.stress)
     a = analyze(curve, stress_range=body.range, nu=body.nu, reduction_area=z_fraction(body), alpha=body.alpha)
+    # the range the automatic analysis would use (with unloading loops: where the E line sits)
+    auto = a.elastic.stress_range if body.range is None else (
+        fixed_modulus(curve.strain, curve.stress, curve.unload_E).stress_range if curve.unload_E
+        else auto_elastic_range(curve.strain, curve.stress))
     return a, auto
 
 

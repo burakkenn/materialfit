@@ -24,6 +24,9 @@ Ham veriler `validation/raw/robust/` altında (git'e girmez). Çalıştırmak:
 | Rp0.2 | 20 | %0.44 | %17.7 (Cu B_01: lab 334, biz 393 — labın ReH/Rp tanımı farklı olabilir, incelenmedi) |
 | E | 23 | %2.9 | %36 (Cu C_09: 43.9 vs 68.5 — elastik bölge kısa ve eğri, aralık seçimi zor) |
 
-Henüz çözülmeyenler (sonraki adımlar): boşaltma çevrimleri (Cu, E çok küçük + yanlış
-"gevrek"), çok bloklu polimer dosyası (ham LinAlgError), Eurofer başlık adları,
-dosya seçicide .lis, Almanca sütun ipuçları.
+Boşaltmalı bakır (9 boşaltma–yükleme döngüsü): önce E 1.6 GPa + yanlış "gevrek";
+döngüler ayıklanıp E boşaltma eğimlerinden alınınca E 111 GPa, Rp0.2 22 MPa, Rm 170 MPa
+(tavlanmış bakır için makul; veri setinde lab değeri yok).
+
+Henüz çözülmeyenler (sonraki adımlar): çok bloklu polimer dosyası, Eurofer başlık adları,
+dosya seçicide .lis, Almanca sütun ipuçları, birim satırının başlık sanılması.
