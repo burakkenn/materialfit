@@ -133,12 +133,16 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
         stress_range = auto_elastic_range(s, t)
     el = fit_modulus(s, t, stress_range)
     props = tensile_props(s, t, el)
+    unit_notes = []
+    if curve.strain_guess == "oran" and el.E < 5_000 and 10_000 <= 100 * el.E <= 500_000:
+        unit_notes.append(Note(f"E çok küçük ({el.E / 1000:.2g} GPa) çıktı: birim şekil yüzde olabilir. "
+                               "Sütun adına (%) yazarsan doğru okunur."))
     eps0 = -el.intercept / el.E  # toe offset; true values use toe-free strain
     ts, tt = true_curve(s, t, props.idx_uts, eps0)
     try:
         yld = offset_yield(s, t, el)
     except ValueError:
-        warnings = list(curve.warnings) + list(el.warnings) + [
+        warnings = list(curve.warnings) + unit_notes + list(el.warnings) + [
             Note("Malzeme %0.2 akma noktasına ulaşmadan koptu (gevrek davranış). Akma dayanımı ve "
                  "plastisite tablosu yok; ANSYS'te sadece E ve ν kullan.")]
         return Analysis(curve=curve, elastic=el, yld=None, props=props, true_strain=ts,
@@ -149,7 +153,7 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
     if yld.upper_yield is not None and yld.luders_end_strain is not None:
         luders = (yld.lower_yield, yld.luders_end_strain - eps0)
     ep, sp = plastic_true(ts, tt, el.E, yld.rp02, 0.0, luders=luders)
-    warnings = list(curve.warnings) + list(el.warnings)
+    warnings = list(curve.warnings) + unit_notes + list(el.warnings)
     hollomon, ludwik, ext, table = harden(
         ep, sp, luders is not None, fracture_stress(curve.stress, props.idx_uts),
         float(np.log1p(props.uniform_elongation)), reduction_area, alpha, warnings)

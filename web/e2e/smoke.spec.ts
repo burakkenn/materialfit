@@ -80,3 +80,34 @@ test('several specimens: average → one specimen → back', async ({ page }) =>
   expect((await readFile(await download.path(), 'utf8')).split(/\r?\n/).length).toBeGreaterThan(10);
   expect(errors).toEqual([]);
 });
+
+test('machine export: kN + extensometer taken off → continued with the crosshead', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const [head, ...rows] = (await readFile('../samples/ornek_celik.csv', 'utf8')).trim().split(/\r?\n/);
+  const sep = head.includes(';') ? ';' : ',';
+  const cols = head.split(sep);
+  const fi = cols.findIndex((h) => /kuvvet|force/i.test(h));
+  const ei = cols.findIndex((h) => /uzama|ext/i.test(h));
+  const num = (v: string) => Number(v.replace(',', '.'));
+  const lines = rows.map((r) => {
+    const v = r.split(sep);
+    const ext = num(v[ei]);
+    const keep = ext < 1.5; // extensometer off at 1.5 mm (3 % over L0 = 50)
+    return [keep ? String(ext) : '', String(num(v[fi]) / 1000), String(ext * 1.4 + 0.3)].join(';');
+  });
+  const file = { name: 'makine.csv', mimeType: 'text/csv',
+    buffer: Buffer.from(['Extensometer (mm);Load (kN);Crosshead (mm)', ...lines].join('\n')) };
+
+  await page.goto('/');
+  await page.locator('input[type=file]').first().setInputFiles(file);
+  await page.getByRole('button', { name: 'Kuvvet–Uzama' }).click();
+  await page.getByLabel('A₀ (mm²)').fill('78.5');
+  await page.getByLabel('L₀ (mm)').fill('50');
+  await expect(page.getByLabel('Devam sütunu')).toHaveValue('Crosshead (mm)');
+  await expect(page.getByText(/birleştirildi/)).toBeVisible({ timeout: 3000 });
+  await expect(page.getByText(/kN olarak okundu/)).toBeVisible();
+  await page.getByLabel('Devam sütunu').selectOption('');
+  await expect(page.getByText(/sonrası kullanılmadı/)).toBeVisible({ timeout: 3000 });
+  expect(errors).toEqual([]);
+});

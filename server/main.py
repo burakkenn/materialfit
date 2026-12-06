@@ -15,7 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from materialfit.ansys_export import apdl_snippet, workbench_csv
 from materialfit.average import average
 from materialfit.elastic import auto_elastic_range
-from materialfit.io import guess_columns, load_table, to_engineering
+from materialfit.io import guess_columns, guess_continuation, load_table, to_engineering
 from materialfit.notes import InputError, Note
 from materialfit.pipeline import analyze, check_points
 
@@ -44,6 +44,7 @@ class AnalyzeIn(BaseModel):
     z_pct: float | None = None
     alpha: float | None = None
     range: tuple[float, float] | None = None
+    x2_col: str | None = None
 
 
 class SpecimenIn(BaseModel):
@@ -55,6 +56,7 @@ class SpecimenIn(BaseModel):
     L0: float | None = None
     range: tuple[float, float] | None = None
     included: bool = True
+    x2_col: str | None = None
 
 
 class AverageIn(BaseModel):
@@ -83,6 +85,7 @@ def error_response(status: int, message: str, field: str) -> JSONResponse:
 def describe(df, name: str, is_sample: bool) -> dict:
     cols = [str(c) for c in df.columns]
     xi, yi = guess_columns(cols)
+    x2 = guess_continuation(cols, (xi, yi))
     force = any(h in c.lower() for c in cols for h in FORCE_HINTS)
     return {
         "file_id": store.put(df, name, is_sample),
@@ -90,6 +93,7 @@ def describe(df, name: str, is_sample: bool) -> dict:
         "rows": int(len(df)),
         "columns": cols,
         "guess": [xi, yi],
+        "guess_x2": x2,
         "mode_guess": "force_extension" if force else "stress_strain",
         "is_sample": is_sample,
         "defaults": dict(SAMPLE_DEFAULTS) if is_sample else {"A0": None, "L0": None},
@@ -98,7 +102,8 @@ def describe(df, name: str, is_sample: bool) -> dict:
 
 def run_analysis(body: AnalyzeIn):
     entry = store.get(body.file_id)
-    curve = to_engineering(entry.df, body.mode, body.x_col, body.y_col, A0=body.A0, L0=body.L0)
+    curve = to_engineering(entry.df, body.mode, body.x_col, body.y_col, A0=body.A0, L0=body.L0,
+                           x2_col=body.x2_col)
     check_points(curve)
     auto = auto_elastic_range(curve.strain, curve.stress)
     a = analyze(curve, stress_range=body.range, nu=body.nu, reduction_area=z_fraction(body), alpha=body.alpha)
@@ -110,9 +115,9 @@ def z_fraction(body) -> float | None:
 
 
 @lru_cache(maxsize=128)
-def analyze_specimen(file_id, mode, x_col, y_col, A0, L0, stress_range):
+def analyze_specimen(file_id, mode, x_col, y_col, A0, L0, stress_range, x2_col=None):
     """Cached: ν, Z and α only affect the average, so changing them must not redo every specimen."""
-    curve = to_engineering(store.get(file_id).df, mode, x_col, y_col, A0=A0, L0=L0)
+    curve = to_engineering(store.get(file_id).df, mode, x_col, y_col, A0=A0, L0=L0, x2_col=x2_col)
     return analyze(curve, stress_range=stress_range)
 
 
@@ -121,7 +126,7 @@ def run_average(body: AverageIn):
     members, included, names, notes, first_error = [], [], [], [], None
     for s in body.specimens:
         try:
-            a = analyze_specimen(s.file_id, s.mode, s.x_col, s.y_col, s.A0, s.L0, s.range)
+            a = analyze_specimen(s.file_id, s.mode, s.x_col, s.y_col, s.A0, s.L0, s.range, s.x2_col)
             name = store.get(s.file_id).name
         except InputError as exc:
             members.append({"E": None, "uts": None, "warn": True, "error": str(exc)})

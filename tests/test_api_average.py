@@ -47,7 +47,8 @@ def test_all_bad_is_a_field_error(tmp_path):
     for s in b["specimens"]:
         s.update(mode="force_extension", A0=None, L0=50)
     r = c.post("/api/average", json=b)
-    assert r.status_code == 422 and r.json()["error"]["field"] == "A0"
+    # the file has a stress (MPa) column, so force mode is refused on the columns first
+    assert r.status_code == 422 and r.json()["error"]["field"] == "columns"
 
 
 def test_exports_use_the_average(tmp_path):

@@ -10,7 +10,7 @@ import { AppState, AVERAGE } from './store.svelte';
 
 const info: api.LoadInfo = {
   file_id: 'f1', name: 'x.csv', rows: 100, columns: ['Kuvvet (N)', 'Uzama (mm)', 'Gerinim'],
-  guess: [1, 0], mode_guess: 'force_extension', is_sample: false, defaults: { A0: null, L0: null },
+  guess: [1, 0], guess_x2: null, mode_guess: 'force_extension', is_sample: false, defaults: { A0: null, L0: null },
 };
 const res = (E: number) => ({ results: { E }, brittle: false, auto_range: [10, 100], stress_max: 400,
   charts: {}, table: [], notes: [] }) as unknown as api.AnalyzeResult;
@@ -227,6 +227,21 @@ describe('several specimens', () => {
     expect(last().specimens.map((x: any) => x.range)).toEqual([null, [50, 150], null]);
     expect(s.inputs.A0).toBeNull(); // they differ
     expect(s.inputs.range).toBeNull();
+  });
+
+  it('the continuation column follows the guess and reaches every request', async () => {
+    const s = new AppState();
+    const cols = ['Ext (%)', 'Load (kN)', 'Crosshead (mm)'];
+    (api.load as any).mockImplementation(async (f: File) => ({ ...info, file_id: f.name, name: f.name,
+      columns: cols, guess: [0, 1], guess_x2: 2 }));
+    mocked.mockImplementation(async (r: any) => ('specimens' in r ? avg() : res(7)));
+    await s.loadFiles([new File(['a'], 'tek.csv')]);
+    expect(last().x2_col).toBe('Crosshead (mm)');
+    s.setInput('x2_col', null);
+    await vi.runAllTimersAsync();
+    expect(last().x2_col).toBeNull();
+    await s.loadFiles(['a.csv', 'b.csv'].map((n) => new File(['a'], n)));
+    expect(last().specimens.map((x: any) => x.x2_col)).toEqual(['Crosshead (mm)', 'Crosshead (mm)']);
   });
 
   it('nu is shared by every view', async () => {

@@ -86,7 +86,7 @@ def analysis_json(a: Analysis, auto_range: tuple[float, float]) -> dict:
         "auto_range": [_f(auto_range[0]), _f(auto_range[1])],
         "stress_max": _f(np.max(c.stress)),
         "charts": {
-            "eng": {"strain": ex, "stress": ey},
+            "eng": {"strain": ex, "stress": ey, "stitch_strain": _f(c.stitch_strain)},
             "elastic": {"E": _f(el.E), "intercept": _f(el.intercept),
                         "range": [_f(el.stress_range[0]), _f(el.stress_range[1])]},
             "yield": None if brittle else {"strain": _f(a.yld.strain_at_rp02), "stress": _f(a.yld.rp02)},

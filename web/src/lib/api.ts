@@ -22,6 +22,8 @@ export interface LoadInfo {
   rows: number;
   columns: string[];
   guess: [number, number];
+  /** Machine extension column (crosshead) to continue with when the extensometer stops; null: none found. */
+  guess_x2: number | null;
   mode_guess: Mode;
   is_sample: boolean;
   defaults: { A0: number | null; L0: number | null };
@@ -39,6 +41,7 @@ export interface AnalyzeReq {
   z_pct: number | null;
   alpha: number | null;
   range: [number, number] | null;
+  x2_col: string | null;
 }
 
 export interface SpecimenReq {
@@ -50,6 +53,7 @@ export interface SpecimenReq {
   L0: number | null;
   range: [number, number] | null;
   included: boolean;
+  x2_col: string | null;
 }
 
 /** Same field names as the server's AverageIn model. */
