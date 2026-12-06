@@ -28,5 +28,10 @@ Boşaltmalı bakır (9 boşaltma–yükleme döngüsü): önce E 1.6 GPa + yanl�
 döngüler ayıklanıp E boşaltma eğimlerinden alınınca E 111 GPa, Rp0.2 22 MPa, Rm 170 MPa
 (tavlanmış bakır için makul; veri setinde lab değeri yok).
 
-Henüz çözülmeyenler (sonraki adımlar): çok bloklu polimer dosyası, Eurofer başlık adları,
+Polimer (Shimadzu, tek dosyada 5 numune + üstte ölçü/sonuç tabloları): önce okunamıyordu;
+şimdi 5 ayrı numune, Rm dosyadaki lab değerleriyle aynı (39.8–40.1). E lab'dan yüksek
+(2.2–3.4 vs 1.1–2.1 GPa): polimerde E, ISO 527'deki gibi %0.05–0.25 gerinim aralığından
+alınmalı; MaterialFit metaller için yapıldığından bu kapsam dışı.
+
+Henüz çözülmeyenler (sonraki adımlar): Eurofer başlık adları,
 dosya seçicide .lis, Almanca sütun ipuçları, birim satırının başlık sanılması.

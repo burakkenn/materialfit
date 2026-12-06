@@ -110,6 +110,18 @@ describe('AppState', () => {
     expect(s.result?.results.E).toBe(3);
   });
 
+  it('a file holding several specimens opens as a group with the average first', async () => {
+    const s = new AppState();
+    const more = [{ ...info, file_id: 'f2', name: 'x.csv #2' }, { ...info, file_id: 'f3', name: 'x.csv #3' }];
+    (api.load as any).mockResolvedValue({ ...info, name: 'x.csv #1', more });
+    mocked.mockResolvedValue(res(3));
+    await s.loadFile(new File(['a'], 'x.csv'));
+    expect(s.specimens.map((p) => p.info.file_id)).toEqual(['f1', 'f2', 'f3']);
+    expect(s.isAverage).toBe(true);
+    const req = mocked.mock.calls.at(-1)![0] as any;
+    expect(req.specimens).toHaveLength(3);
+  });
+
   it('loadSample applies sample defaults', async () => {
     const s = new AppState();
     (api.sample as any).mockResolvedValue({ ...info, is_sample: true, defaults: { A0: 78.5, L0: 50 } });

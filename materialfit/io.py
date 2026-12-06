@@ -1,6 +1,7 @@
 """Loading tensile-test files and building the engineering stress-strain curve."""
 from __future__ import annotations
 
+import csv
 import io as _io
 from dataclasses import dataclass, field
 from typing import Literal
@@ -100,7 +101,7 @@ def _rows_from_text(text: str) -> list[list[str]]:
         sep = "\t"
     else:
         sep = ","
-    return [[c.strip().strip('"') for c in ln.split(sep)] for ln in lines]
+    return [[c.strip().strip('"') for c in r] for r in csv.reader(lines, delimiter=sep)]
 
 
 def _blank(c) -> bool:
@@ -119,30 +120,33 @@ def _is_numeric_row(row) -> bool:
     return len(cells) >= 2 and all(_num(c) is not None for c in cells)
 
 
-def load_table(source, filename: str) -> pd.DataFrame:
-    """Read CSV/TXT/XLSX into a DataFrame of numeric columns.
+MIN_BLOCK = 20  # rows; shorter numeric runs before the data are tables of specimen info
 
-    Handles lines before the header (specimen info), an optional units row under
-    the header, `;`/tab/`,` separators, decimal commas and thousands separators.
-    """
-    raw = _read_bytes(source)
-    if filename.lower().endswith((".xlsx", ".xls")):
-        xl = pd.read_excel(_io.BytesIO(raw), header=None, dtype=object)
-        rows = [list(r) for r in xl.itertuples(index=False)]
-    else:
-        rows = _rows_from_text(_decode(raw))
-    rows = [_filled(r) for r in rows]
-    first = next((i for i, r in enumerate(rows) if _is_numeric_row(r)), None)
-    if first is None:
-        raise InputError("Dosyada sayısal veri bulunamadı. Sütunlarda sayı olduğundan "
-                         "ve ayraç olarak ; , veya sekme kullanıldığından emin ol.", "file")
-    width = len(rows[first])
+
+def _runs(rows) -> list[tuple[int, int]]:
+    """(start, end) of each run of consecutive numeric rows."""
+    out, lo = [], None
+    for i, r in enumerate(rows):
+        if _is_numeric_row(r):
+            lo = i if lo is None else lo
+        elif lo is not None:
+            out.append((lo, i))
+            lo = None
+    if lo is not None:
+        out.append((lo, len(rows)))
+    return out
+
+
+def _frame(rows, gap_start: int, lo: int, hi: int) -> tuple[pd.DataFrame, list | None]:
+    """DataFrame of rows[lo:hi], named from the header found in rows[gap_start:lo]; also the header row."""
+    width = len(rows[lo])
     names = [f"Sütun {k + 1}" for k in range(width)]
-    pre = [i for i in range(first) if len(rows[i]) >= 2]
+    pre = [i for i in range(gap_start, lo) if len(rows[i]) >= 2]
+    hdr = None
     if pre:
         h, units = pre[-1], None
         short = all(len(str(c)) <= 6 for c in rows[h] if not _blank(c))
-        if len(pre) >= 2 and pre[-2] == h - 1 and h == first - 1 and short:
+        if len(pre) >= 2 and pre[-2] == h - 1 and h == lo - 1 and short:
             units, h = rows[h], pre[-2]
         hdr = rows[h]
         for k in range(width):
@@ -156,10 +160,52 @@ def load_table(source, filename: str) -> pd.DataFrame:
         seen[n] = seen.get(n, 0) + 1
         if seen[n] > 1:
             names[k] = f"{n} ({seen[n]})"
-    data = [[_num(r[k]) if k < len(r) else None for k in range(width)] for r in rows[first:]]
+    data = [[_num(r[k]) if k < len(r) else None for k in range(width)] for r in rows[lo:hi]]
     df = pd.DataFrame(data, columns=names, dtype=float)
     df = df.dropna(axis=1, how="all").dropna(axis=0, how="all")
-    return df.reset_index(drop=True)
+    return df.reset_index(drop=True), hdr
+
+
+def load_tables(source, filename: str) -> list[pd.DataFrame]:
+    """Read CSV/TXT/XLSX into one DataFrame of numeric columns per specimen.
+
+    Handles lines before the header (specimen info, small tables of sizes or results), an
+    optional units row under the header, `;`/tab/`,` separators, quoted cells, decimal commas
+    and thousands separators. Machines that write several specimens into one file repeat the
+    header before each one; every such block becomes its own table.
+    """
+    raw = _read_bytes(source)
+    if filename.lower().endswith((".xlsx", ".xls")):
+        xl = pd.read_excel(_io.BytesIO(raw), header=None, dtype=object)
+        rows = [list(r) for r in xl.itertuples(index=False)]
+    else:
+        rows = _rows_from_text(_decode(raw))
+    rows = [_filled(r) for r in rows]
+    runs = _runs(rows)
+    if not runs:
+        raise InputError("Dosyada sayısal veri bulunamadı. Sütunlarda sayı olduğundan "
+                         "ve ayraç olarak ; , veya sekme kullanıldığından emin ol.", "file")
+    need = min(MIN_BLOCK, max(b - a for a, b in runs))
+    runs = [r for r in runs if r[1] - r[0] >= need]
+    blocks, gap = [], 0  # [gap_start, lo, hi]
+    header = None
+    for lo, hi in runs:
+        if blocks:
+            between = [_filled(r) for r in rows[blocks[-1][2]:lo]]
+            if header is None or not any(r == header for r in between):
+                blocks[-1][2] = hi  # same specimen: stray lines inside
+                continue
+            gap = blocks[-1][2]
+        blocks.append([gap, lo, hi])
+        if header is None:
+            header = _frame(rows, gap, lo, lo + 1)[1]
+    blocks[-1][2] = len(rows)  # the last block runs to the end, as a single table always did
+    return [_frame(rows, *b)[0] for b in blocks]
+
+
+def load_table(source, filename: str) -> pd.DataFrame:
+    """The first specimen of the file (see load_tables)."""
+    return load_tables(source, filename)[0]
 
 
 def _wrong_column(what: str, mode_name: str) -> InputError:
