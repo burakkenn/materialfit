@@ -3,16 +3,16 @@ import glob, os, re, sys
 import numpy as np, pandas as pd
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
-from materialfit.io import load_table, to_engineering
+from materialfit.io import load_table, load_tables, to_engineering
 from materialfit.pipeline import analyze
 
 RAW = os.path.join(ROOT, "validation", "raw", "robust")
 rows = []
 
-def run(name, path, mode, x, y, A0=None, L0=None, ref=None, Z=None, x2=None):
+def run(name, path, mode, x, y, A0=None, L0=None, ref=None, Z=None, x2=None, block=0):
     r = dict(test=name)
     try:
-        df = load_table(path, path)
+        df = load_tables(path, path)[block]
         xc = df.columns[x] if isinstance(x, int) else x
         yc = df.columns[y] if isinstance(y, int) else y
         x2c = (df.columns[x2] if isinstance(x2, int) else x2) if x2 is not None else None
@@ -65,8 +65,11 @@ f = os.path.join(RAW, "cu_cyclic", "Stress-strain-data.xlsx")
 run("Cu boşaltmalı", f, "stress_strain", 1, 2)
 
 # 5) Polymer (Zenodo 11393042): wrong material on purpose + metadata-heavy export
+# Shimadzu export: sizes/results tables first, then 5 specimens one after another; Rm from the file
 f = os.path.join(RAW, "polymer", "t0036_01.csv")
-run("Polimer (yanlış malzeme)", f, "stress_strain", -2, -1)
+for k, rm in enumerate([39.8, 40.0, 39.9, 40.1, 39.9]):
+    run(f"Polimer #{k + 1}", f, "force_extension", "Ext.1 (mm)", "Force (N)", A0=10.25, L0=50,
+        ref=dict(Rm=rm), x2="Stroke (mm)", block=k)
 
 out = pd.DataFrame(rows)
 pd.set_option("display.width", 300); pd.set_option("display.max_colwidth", 140)

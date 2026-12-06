@@ -52,6 +52,9 @@ function ownInputs(info: LoadInfo): OwnInputs {
   };
 }
 
+/** One loaded file as its specimens: itself first, then any others written into the same file. */
+const specimensOf = (info: LoadInfo): LoadInfo[] => [info, ...(info.more ?? [])];
+
 function toError(e: unknown): ErrorField {
   if (e instanceof api.ApiError) return { message: e.message, field: e.field };
   return { message: e instanceof Error ? e.message : 'Beklenmeyen hata.', field: 'genel' };
@@ -184,7 +187,7 @@ export class AppState {
   }
 
   async loadFile(f: File): Promise<void> {
-    await this.adopt(async () => [await api.load(f)]);
+    await this.adopt(async () => specimensOf(await api.load(f)));
   }
 
   /** Several files together are repeated tests of one material: the average is shown first. */
@@ -199,7 +202,7 @@ export class AppState {
     let bad: string[] = [];
     const ok = await this.adopt(async () => {
       const done = await Promise.allSettled(sorted.map((f) => api.load(f)));
-      const infos = done.flatMap((d) => (d.status === 'fulfilled' ? [d.value] : []));
+      const infos = done.flatMap((d) => (d.status === 'fulfilled' ? specimensOf(d.value) : []));
       if (!infos.length) throw (done[0] as PromiseRejectedResult).reason;
       bad = sorted.filter((_, i) => done[i].status === 'rejected').map((f) => f.name);
       return infos;
@@ -230,7 +233,7 @@ export class AppState {
     const sorted = [...files].sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
     const done = await Promise.allSettled(sorted.map((f) => api.load(f)));
     if (mine !== this.loadSeq) return;
-    const infos = done.flatMap((d) => (d.status === 'fulfilled' ? [d.value] : []));
+    const infos = done.flatMap((d) => (d.status === 'fulfilled' ? specimensOf(d.value) : []));
     if (!infos.length) {
       this.error = toError((done[0] as PromiseRejectedResult).reason);
       return;

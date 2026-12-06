@@ -15,7 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from materialfit.ansys_export import apdl_snippet, workbench_csv
 from materialfit.average import average
 from materialfit.elastic import auto_elastic_range, fixed_modulus
-from materialfit.io import guess_columns, guess_continuation, load_table, to_engineering
+from materialfit.io import guess_columns, guess_continuation, load_table, load_tables, to_engineering
 from materialfit.notes import InputError, Note
 from materialfit.pipeline import analyze, check_points
 
@@ -82,6 +82,15 @@ def error_response(status: int, message: str, field: str) -> JSONResponse:
     return JSONResponse({"error": {"message": message, "field": field}}, status_code=status)
 
 
+def describe_all(dfs, name: str) -> dict:
+    """The first specimen of the file, with the file's other specimens (if any) under "more"."""
+    if len(dfs) == 1:
+        return describe(dfs[0], name, False)
+    infos = [describe(df, f"{name} #{k + 1}", False) for k, df in enumerate(dfs)]
+    infos[0]["more"] = infos[1:]
+    return infos[0]
+
+
 def describe(df, name: str, is_sample: bool) -> dict:
     cols = [str(c) for c in df.columns]
     xi, yi = guess_columns(cols)
@@ -97,10 +106,26 @@ def describe(df, name: str, is_sample: bool) -> dict:
         "mode_guess": "force_extension" if force else "stress_strain",
         "is_sample": is_sample,
         "defaults": dict(SAMPLE_DEFAULTS) if is_sample else {"A0": None, "L0": None},
+        "more": [],
     }
 
 
+def readable(exc: Exception) -> InputError:
+    """An unexpected numeric failure (e.g. LinAlgError) as a message the user can act on."""
+    return InputError(f"Bu veriyle hesap yapılamadı (iç hata: {type(exc).__name__}: {exc}). "
+                      "Sütun seçimini, veri türünü ve E aralığını kontrol et.", "genel")
+
+
 def run_analysis(body: AnalyzeIn):
+    try:
+        return _run_analysis(body)
+    except InputError:
+        raise
+    except Exception as exc:  # noqa: BLE001 — shown to the user instead of a bare 500
+        raise readable(exc) from exc
+
+
+def _run_analysis(body: AnalyzeIn):
     entry = store.get(body.file_id)
     curve = to_engineering(entry.df, body.mode, body.x_col, body.y_col, A0=body.A0, L0=body.L0,
                            x2_col=body.x2_col)
@@ -129,7 +154,12 @@ def run_average(body: AverageIn):
     members, included, names, notes, first_error = [], [], [], [], None
     for s in body.specimens:
         try:
-            a = analyze_specimen(s.file_id, s.mode, s.x_col, s.y_col, s.A0, s.L0, s.range, s.x2_col)
+            try:
+                a = analyze_specimen(s.file_id, s.mode, s.x_col, s.y_col, s.A0, s.L0, s.range, s.x2_col)
+            except InputError:
+                raise
+            except Exception as exc:  # noqa: BLE001 — one bad specimen must not stop the average
+                raise readable(exc) from exc
             name = store.get(s.file_id).name
         except InputError as exc:
             members.append({"E": None, "uts": None, "warn": True, "error": str(exc)})
@@ -191,8 +221,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None) 
     @app.post("/api/load")
     async def load(file: UploadFile = File(...)):
         name = file.filename or "dosya"
-        df = load_table(await file.read(), name)
-        return describe(df, name, False)
+        return describe_all(load_tables(await file.read(), name), name)
 
     @app.post("/api/analyze")
     def analyze_endpoint(body: AnalyzeIn):

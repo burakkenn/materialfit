@@ -27,6 +27,8 @@ export interface LoadInfo {
   mode_guess: Mode;
   is_sample: boolean;
   defaults: { A0: number | null; L0: number | null };
+  /** The file's other specimens when the machine wrote several into one file; usually empty. */
+  more?: LoadInfo[];
 }
 
 /** Same field names as the server's AnalyzeIn model. */
