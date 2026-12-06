@@ -64,11 +64,16 @@ def _window_search(s, t, ref):
 
 
 def _rp_estimate(s, t, rng):
-    """0.2 % offset stress with the line fitted in rng; None if it can't be found."""
-    m = (t >= rng[0]) & (t <= rng[1])
+    """0.2 % offset stress with the line fitted in rng; None if it can't be found.
+
+    The line is fitted on the first loading only: the drop at fracture passes through the same
+    stresses at large strain and would tilt it.
+    """
+    idx = _rising_part(t)
+    m = (t[idx] >= rng[0]) & (t[idx] <= rng[1])
     if m.sum() < 2:
         return None
-    E, icpt, _ = _linfit(s[m], t[m])
+    E, icpt, _ = _linfit(s[idx][m], t[idx][m])
     if E <= 0:
         return None
     neg = np.nonzero(t - (E * (s - 0.002) + icpt) < 0)[0]
@@ -104,6 +109,35 @@ def auto_elastic_range(strain, stress) -> tuple[float, float]:
         if new is None or new == rng:
             break
         rng, ref = new, nxt
+    return _rp_window(strain, stress, s, t, rng)
+
+
+RP_LO = (0.10, 0.40)  # window start, as a fraction of Rp0.2 (ISO 6892-1 Annex G: about 10–40 %)
+RP_WIDTH = 0.30
+
+
+def _rp_window(strain, stress, s, t, rng):
+    """Final E window placed by the estimated Rp0.2: the straightest 0.3·Rp wide window starting at
+    10–40 % of Rp. Alloys whose curve bends from the start (cast copper) need it low; the window
+    found from the peak stress alone can sit where the curve is already bending."""
+    for _ in range(4):
+        rp = _rp_estimate(strain, stress, rng)
+        if rp is None:
+            break
+        cands = []
+        for lo in np.arange(RP_LO[0], RP_LO[1] + 1e-9, 0.025) * rp:
+            m = (t >= lo) & (t <= lo + RP_WIDTH * rp)
+            if m.sum() >= 8:
+                slope, _, r2 = _linfit(s[m], t[m])
+                cands.append((slope, r2, lo))
+        if not cands:
+            break
+        best = max(c[1] for c in cands)
+        lo = max((c for c in cands if c[1] >= best - 0.005), key=lambda c: c[0])[2]
+        new = (float(lo), float(lo + RP_WIDTH * rp))
+        if new == rng:
+            break
+        rng = new
     return rng
 
 
