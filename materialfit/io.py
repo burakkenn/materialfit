@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from materialfit.dropout import find_dropout, stitch
+from materialfit.loops import envelope_mask, find_loops, unload_modulus
 from materialfit.notes import InputError, Note
 from materialfit.units import column_unit
 
@@ -25,6 +26,7 @@ class CurveData:
     warnings: list[Note] = field(default_factory=list)
     stitch_strain: float | None = None  # where the extensometer stopped and the crosshead took over
     strain_guess: str | None = None  # "oran"/"yüzde" when the scale was guessed (no unit in the header)
+    unload_E: float | None = None  # MPa, median slope of the unload–reload loops (taken out of the curve)
 
 
 def _read_bytes(source) -> bytes:
@@ -265,5 +267,14 @@ def to_engineering(df: pd.DataFrame,
             strain_guess = "oran"
     elif mode == "stress_strain" and ux.kind == "strain" and ux.factor == 0.01:
         warnings.insert(0, Note("Gerinim yüzde (%) olarak okundu, 100'e bölündü.", "bilgi"))
+    loops = find_loops(strain, stress)
+    unload_E = None
+    if loops:
+        unload_E = unload_modulus(strain, stress, loops)
+        keep = envelope_mask(len(stress), loops)
+        strain, stress = strain[keep], stress[keep]
+        how = " E boşaltma eğimlerinden alınacak." if unload_E else ""
+        warnings.append(Note(f"{len(loops)} boşaltma–yükleme döngüsü ayıklandı; akma, UTS ve "
+                             f"pekleşme kesintisiz eğriden hesaplandı.{how}", "bilgi"))
     return CurveData(strain=strain, stress=stress, warnings=warnings,
-                     stitch_strain=stitch_x, strain_guess=strain_guess)
+                     stitch_strain=stitch_x, strain_guess=strain_guess, unload_E=unload_E)

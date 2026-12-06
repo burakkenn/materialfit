@@ -8,7 +8,7 @@ import pandas as pd
 
 from materialfit.ansys_export import COLS, multilinear_table
 from materialfit.elastic import (ElasticResult, YieldResult, auto_elastic_range,
-                                 fit_modulus, offset_yield)
+                                 fit_modulus, fixed_modulus, offset_yield)
 from materialfit.extrapolate import alpha_for_point, extend, fracture_point, fracture_stress
 from materialfit.hardening import FitResult, fit_hollomon, fit_ludwik, fit_swift, fit_voce
 from materialfit.io import CurveData
@@ -129,9 +129,10 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
         raise InputError("Poisson oranı 0 ile 0.5 arasında olmalı (0.5 dahil değil).", "nu")
     s, t = curve.strain, curve.stress
     check_points(curve)
-    if stress_range is None:
-        stress_range = auto_elastic_range(s, t)
-    el = fit_modulus(s, t, stress_range)
+    if stress_range is None and curve.unload_E:
+        el = fixed_modulus(s, t, curve.unload_E)
+    else:
+        el = fit_modulus(s, t, stress_range if stress_range is not None else auto_elastic_range(s, t))
     props = tensile_props(s, t, el)
     unit_notes = []
     if curve.strain_guess == "oran" and el.E < 5_000 and 10_000 <= 100 * el.E <= 500_000:
