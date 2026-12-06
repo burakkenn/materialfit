@@ -78,7 +78,14 @@ export function engFigure(result: AnalyzeResult, range: [number, number], c: Cha
       fillcolor: c.card, line: { color: c.axis, width: 1 }, layer: 'below' },
     ...(result.stats ? [] : [band(c, range, true)]),
   ];
+  const st: number | null = ch.eng.stitch_strain ?? null;
+  if (st !== null) {
+    layout.shapes.push({ type: 'line', xref: 'x', yref: 'paper', x0: st * 100, x1: st * 100, y0: 0, y1: 1,
+      line: { color: c.muted, width: 1, dash: 'dash' } });
+  }
   layout.annotations = [
+    ...(st !== null ? [{ x: st * 100, y: 1, xref: 'x', yref: 'paper', yanchor: 'bottom', showarrow: false,
+      text: 'ekstensometre bitti → makine uzaması', font: { family: SANS, size: 11, color: c.muted } }] : []),
     ...(yld ? [leader(c, yld.strain * 100, yld.stress, `Rp0,2 ${mpa(yld.stress)} MPa`, 70, 40)] : []),
     leader(c, uts.strain * 100, uts.stress, `UTS ${mpa(uts.stress)} MPa`, 0, -36),
     { xref: 'paper', yref: 'paper', x: 0.545, y: 0.525, xanchor: 'left', yanchor: 'top', showarrow: false,

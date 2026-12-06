@@ -75,6 +75,14 @@
         {#each app.file?.columns ?? [] as c}<option value={c}>{c}</option>{/each}
       </select>
     </Field>
+    <Field label="Devam sütunu" wide>
+      <select disabled={off} value={app.inputs.x2_col ?? ''}
+        title="Ekstensometre deney ortasında çıkarıldıysa eğri bu sütunla (makine uzaması) sürdürülür"
+        onchange={(e) => app.setInput('x2_col', e.currentTarget.value || null)}>
+        <option value="">yok</option>
+        {#each app.file?.columns ?? [] as c}<option value={c}>{c}</option>{/each}
+      </select>
+    </Field>
     {#if force}
       <Field label="A₀ (mm²)" error={errFor('A0')}>
         <NumberBox disabled={off} value={app.inputs.A0} onchange={(v) => app.setInput('A0', v)} />

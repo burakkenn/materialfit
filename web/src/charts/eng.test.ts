@@ -27,6 +27,16 @@ const sample = (brittle: boolean): AnalyzeResult => ({
 }) as unknown as AnalyzeResult;
 
 describe('engFigure', () => {
+  it('marks where the extensometer stopped, and nothing when it did not', () => {
+    const r = sample(false);
+    expect(engFigure(r, [40, 180], colors).layout.shapes.some((s: any) => s.type === 'line')).toBe(false);
+    (r.charts.eng as any).stitch_strain = 0.02;
+    const f = engFigure(r, [40, 180], colors);
+    const line = f.layout.shapes.find((s: any) => s.type === 'line');
+    expect(line.x0).toBeCloseTo(2, 6);
+    expect(f.layout.annotations.some((a: any) => String(a.text).includes('ekstensometre'))).toBe(true);
+  });
+
   it('has E line, offset line, band shapes at the range and two leader annotations', () => {
     const f = engFigure(sample(false), [40, 180], colors);
     const names = f.data.map((t) => t.name);

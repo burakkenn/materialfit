@@ -45,25 +45,71 @@ def _rising_part(stress):
     return np.arange(end)
 
 
-def auto_elastic_range(strain, stress) -> tuple[float, float]:
-    strain, stress = np.asarray(strain, float), np.asarray(stress, float)
-    smax = float(stress.max())
-    idx = _rising_part(stress)
-    s, t = strain[idx], stress[idx]
-    width = 0.2 * smax
+def _window_search(s, t, ref):
+    """Best straight window lo..lo+0.2·ref for lo in 0.10..0.40·ref, or None."""
+    width = 0.2 * ref
     cands = []
-    for lo in np.arange(0.10, 0.40 + 1e-9, 0.02) * smax:
+    for lo in np.arange(0.10, 0.40 + 1e-9, 0.02) * ref:
         m = (t >= lo) & (t <= lo + width)
         if m.sum() < 8:
             continue
         slope, _, r2 = _linfit(s[m], t[m])
         cands.append((slope, r2, lo))
     if not cands:
-        return (0.1 * smax, 0.3 * smax)
+        return None
     best_r2 = max(c[1] for c in cands)
     good = [c for c in cands if c[1] >= best_r2 - 0.005]
     lo = max(good, key=lambda c: c[0])[2]
     return (float(lo), float(lo + width))
+
+
+def _rp_estimate(s, t, rng):
+    """0.2 % offset stress with the line fitted in rng; None if it can't be found."""
+    m = (t >= rng[0]) & (t <= rng[1])
+    if m.sum() < 2:
+        return None
+    E, icpt, _ = _linfit(s[m], t[m])
+    if E <= 0:
+        return None
+    neg = np.nonzero(t - (E * (s - 0.002) + icpt) < 0)[0]
+    return float(t[neg[0]]) if len(neg) and neg[0] > 0 else None
+
+
+def auto_elastic_range(strain, stress) -> tuple[float, float]:
+    """Stress window for the E fit.
+
+    First as a fraction of the peak; when that window reaches up to the yield (materials whose
+    Rp0.2 is far below the UTS, e.g. annealed copper), it is searched again as a fraction of the
+    estimated Rp0.2, so the fit never runs into plasticity.
+    """
+    strain, stress = np.asarray(strain, float), np.asarray(stress, float)
+    smax = float(stress.max())
+    idx = _rising_part(stress)
+    s, t = strain[idx], stress[idx]
+    ref = smax
+    rng = _window_search(s, t, ref) or (0.1 * smax, 0.3 * smax)
+    for _ in range(6):
+        rp = _rp_estimate(strain, stress, rng)
+        if rp is not None and rng[1] <= 0.75 * rp:
+            break
+        if rp is not None and rp < ref:
+            nxt = rp
+        else:
+            # no offset crossing: if a lower window is much steeper, this one sat on the plastic slope
+            lower = _window_search(s, t, 0.5 * ref)
+            if lower is None or _slope(s, t, lower) < 1.5 * _slope(s, t, rng):
+                break
+            nxt = 0.5 * ref
+        new = _window_search(s, t, nxt)
+        if new is None or new == rng:
+            break
+        rng, ref = new, nxt
+    return rng
+
+
+def _slope(s, t, rng):
+    m = (t >= rng[0]) & (t <= rng[1])
+    return _linfit(s[m], t[m])[0] if m.sum() >= 2 else 0.0
 
 
 def fit_modulus(strain, stress, stress_range) -> ElasticResult:
@@ -88,8 +134,12 @@ def _median5(x):
     return np.median(np.lib.stride_tricks.sliding_window_view(pad, 5), axis=1)
 
 
-def _luders(strain, stress):
-    """Upper/lower yield and plateau-end strain, or (None, None, None)."""
+def _luders(strain, stress, max_drop_strain=None):
+    """Upper/lower yield and plateau-end strain, or (None, None, None).
+
+    max_drop_strain: a yield drop must start before this strain (a dip later on, e.g. the
+    test paused to take the extensometer off, is not an upper yield point).
+    """
     none = (None, None, None)
     region = strain < 0.05
     i_uts = int(np.argmax(stress))
@@ -103,6 +153,8 @@ def _luders(strain, stress):
     if not len(drop):
         return none
     j = int(drop[0])
+    if max_drop_strain is not None and strain[j] > max_drop_strain:
+        return none
     upper = float(np.max(stress[:j + 1]))
     # plateau = after the drop transient, until hardening rises clearly above it
     tail = s[j:]
@@ -131,6 +183,6 @@ def offset_yield(strain, stress, elastic: ElasticResult, offset: float = 0.002) 
     t = d[i - 1] / (d[i - 1] - d[i])
     rp = float(stress[i - 1] + t * (stress[i] - stress[i - 1]))
     ep = float(strain[i - 1] + t * (strain[i] - strain[i - 1]))
-    upper, lower, end = _luders(strain, stress)
+    upper, lower, end = _luders(strain, stress, max_drop_strain=ep + 0.01)
     return YieldResult(rp02=rp, strain_at_rp02=ep, upper_yield=upper, lower_yield=lower,
                        luders_end_strain=end)

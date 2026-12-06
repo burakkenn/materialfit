@@ -14,10 +14,12 @@ export interface Inputs {
   z_pct: number | null;
   alpha: number | null;
   range: [number, number] | null;
+  /** Continues the curve when the extensometer (x_col) stops mid-test; null: none. */
+  x2_col: string | null;
 }
 
 /** Inputs that belong to one specimen; nu, z_pct and alpha are shared by all of them. */
-type OwnInputs = Pick<Inputs, 'mode' | 'x_col' | 'y_col' | 'A0' | 'L0' | 'range'>;
+type OwnInputs = Pick<Inputs, 'mode' | 'x_col' | 'y_col' | 'A0' | 'L0' | 'range' | 'x2_col'>;
 
 export interface Specimen {
   info: LoadInfo;
@@ -30,11 +32,11 @@ export const AVERAGE = -1;
 
 type InputKey = keyof Inputs;
 /** Changing these makes the old E range meaningless, so it returns to auto. */
-const RANGE_RESET: InputKey[] = ['mode', 'x_col', 'y_col', 'A0', 'L0'];
+const RANGE_RESET: InputKey[] = ['mode', 'x_col', 'y_col', 'A0', 'L0', 'x2_col'];
 
 const defaultInputs = (): Inputs => ({
   mode: 'stress_strain', x_col: '', y_col: '', A0: null, L0: null,
-  nu: 0.3, z_pct: null, alpha: null, range: null,
+  nu: 0.3, z_pct: null, alpha: null, range: null, x2_col: null,
 });
 
 function ownInputs(info: LoadInfo): OwnInputs {
@@ -46,6 +48,7 @@ function ownInputs(info: LoadInfo): OwnInputs {
     A0: info.defaults.A0,
     L0: info.defaults.L0,
     range: null,
+    x2_col: info.guess_x2 === null || info.guess_x2 === undefined ? null : info.columns[info.guess_x2] ?? null,
   };
 }
 
@@ -83,7 +86,7 @@ export class AppState {
           file_id: info.file_id, mode: own.mode, x_col: own.x_col, y_col: own.y_col,
           A0: own.mode === 'force_extension' ? own.A0 : null,
           L0: own.mode === 'force_extension' ? own.L0 : null,
-          range: own.range ? [...own.range] : null, included,
+          range: own.range ? [...own.range] : null, included, x2_col: own.x2_col,
         })),
         nu: i.nu, z_pct: i.z_pct, alpha: i.alpha,
       };
@@ -93,7 +96,7 @@ export class AppState {
       mode: i.mode, x_col: i.x_col, y_col: i.y_col,
       A0: i.mode === 'force_extension' ? i.A0 : null,
       L0: i.mode === 'force_extension' ? i.L0 : null,
-      nu: i.nu, z_pct: i.z_pct, alpha: i.alpha, range: i.range ? [...i.range] : null,
+      nu: i.nu, z_pct: i.z_pct, alpha: i.alpha, range: i.range ? [...i.range] : null, x2_col: i.x2_col,
     };
   }
 
@@ -115,7 +118,8 @@ export class AppState {
     if (!this.multi) return;
     for (const s of this.isAverage ? this.specimens : [this.specimens[this.view]]) {
       if (!(key in s.own)) return;
-      if ((key === 'x_col' || key === 'y_col') && !s.info.columns.includes(value as string)) continue;
+      if ((key === 'x_col' || key === 'y_col' || (key === 'x2_col' && value !== null))
+        && !s.info.columns.includes(value as string)) continue;
       (s.own as Record<string, unknown>)[key] = value;
       if (RANGE_RESET.includes(key)) s.own.range = null;
     }
@@ -127,7 +131,7 @@ export class AppState {
     const own: OwnInputs = { ...s.own, range: s.own.range ? [...s.own.range] : null };
     if (this.isAverage) {
       own.range = null;
-      for (const k of ['A0', 'L0'] as const) {
+      for (const k of ['A0', 'L0', 'x2_col'] as const) {
         if (this.specimens.some((o) => o.own[k] !== own[k])) own[k] = null;
       }
     }
@@ -216,7 +220,7 @@ export class AppState {
     const i = this.inputs;
     const base: Specimen[] = this.multi ? this.specimens : [{
       info: this.file, included: true,
-      own: { mode: i.mode, x_col: i.x_col, y_col: i.y_col, A0: i.A0, L0: i.L0, range: i.range ? [...i.range] : null },
+      own: { mode: i.mode, x_col: i.x_col, y_col: i.y_col, A0: i.A0, L0: i.L0, range: i.range ? [...i.range] : null, x2_col: i.x2_col },
     }];
     if (base.length + files.length > MAX_FILES) {
       this.error = { message: `En fazla ${MAX_FILES} numune olabilir (şu an ${base.length}).`, field: 'file' };
@@ -232,7 +236,7 @@ export class AppState {
       return;
     }
     const shared: Partial<OwnInputs> = {};
-    for (const k of ['mode', 'x_col', 'y_col', 'A0', 'L0'] as const) {
+    for (const k of ['mode', 'x_col', 'y_col', 'A0', 'L0', 'x2_col'] as const) {
       if (base.every((s) => s.own[k] === base[0].own[k])) (shared as Record<string, unknown>)[k] = base[0].own[k];
     }
     const added = infos.map((info) => {
@@ -240,6 +244,7 @@ export class AppState {
       if (!info.columns.includes(own.x_col) || !info.columns.includes(own.y_col)) {
         Object.assign(own, { x_col: ownInputs(info).x_col, y_col: ownInputs(info).y_col });
       }
+      if (own.x2_col !== null && !info.columns.includes(own.x2_col)) own.x2_col = ownInputs(info).x2_col;
       return { info, own, included: true };
     });
     const bad = sorted.filter((_, k) => done[k].status === 'rejected').map((f) => f.name);
