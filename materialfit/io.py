@@ -14,10 +14,16 @@ from materialfit.loops import envelope_mask, find_loops, unload_modulus
 from materialfit.notes import InputError, Note
 from materialfit.units import column_unit
 
-X_HINTS = ("uzama", "ext", "strain", "gerinim", "dl", "disp", "elong", "deplasman")
+Mode = Literal["stress_strain", "force_extension"]
 X2_HINTS = ("crosshead", "cross", "stroke", "traverse", "travers", "weg", "position", "piston",
             "makine", "machine", "ram", "deplasman", "displacement")
-Y_HINTS = ("kuvvet", "force", "load", "yük", "yuk", "stress", "gerilme", "kn")
+STRAIN_HINTS = ("strain", "gerinim", "birim şekil", "dehnung")
+LENGTH_HINTS = ("uzama", "ext", "dl", "disp", "elong", "längenänderung", "laengenaenderung",
+                "verlängerung", "verlaengerung") + X2_HINTS
+STRESS_HINTS = ("stress", "gerilme", "spannung")
+FORCE_HINTS = ("kuvvet", "force", "load", "yük", "yuk", "kraft", "last")
+TIME_HINTS = ("time", "zeit", "zaman", "süre", "count", "segment", "(s)", "(sec)", "(ms)", "(min)")
+TIME_UNITS = ("s", "sec", "ms", "min", "h", "segments")
 
 
 @dataclass
@@ -50,16 +56,50 @@ def _decode(raw: bytes) -> str:
     return raw.decode("latin-1")
 
 
+def _kind(name) -> str | None:
+    """"force" / "stress" / "length" / "strain" / "time" for a column name, from its unit or words."""
+    low = str(name).lower()
+    u = column_unit(name)
+    if u:
+        return u.kind
+    if any(h in low for h in TIME_HINTS):
+        return "time"
+    for kind, hints in (("strain", STRAIN_HINTS), ("stress", STRESS_HINTS), ("force", FORCE_HINTS),
+                        ("length", LENGTH_HINTS)):
+        if any(h in low for h in hints):
+            return kind
+    return None
+
+
 def guess_columns(cols) -> tuple[int, int]:
-    """Best guess for (x = extension/strain, y = force/stress) column indices."""
+    """Best guess for (x = extension/strain, y = force/stress) column indices.
+
+    x: an extensometer/strain column beats the machine's crosshead; time is never x.
+    y: stress when x is a strain and a stress column exists, otherwise force.
+    """
+    kinds = [_kind(c) for c in cols]
     low = [str(c).lower() for c in cols]
-    xs = [i for i, c in enumerate(low) if any(h in c for h in X_HINTS)]
-    # an extensometer/strain column beats the machine's crosshead when both are there
-    xi = next((i for i in xs if not any(h in low[i] for h in X2_HINTS)), xs[0] if xs else 0)
-    yi = next((i for i, c in enumerate(low) if i != xi and any(h in c for h in Y_HINTS)), None)
+    xs = [i for i, k in enumerate(kinds) if k in ("strain", "length")]
+    own = [i for i in xs if not any(h in low[i] for h in X2_HINTS)]
+    rest = [i for i, k in enumerate(kinds) if k != "time"]
+    xi = (own or xs or rest or [0])[0]
+    stress = [i for i, k in enumerate(kinds) if k == "stress" and i != xi]
+    force = [i for i, k in enumerate(kinds) if k == "force" and i != xi]
+    if kinds[xi] == "strain" and stress:
+        yi = stress[0]
+    else:
+        yi = next(iter(force or stress), None)
     if yi is None:
-        yi = next((i for i in range(len(low)) if i != xi), 0)
+        yi = next((i for i in rest if i != xi), next((i for i in range(len(cols)) if i != xi), 0))
     return xi, yi
+
+
+def guess_mode(cols, yi: int) -> Mode:
+    """force_extension when the y column holds a force, stress_strain when it holds a stress."""
+    k = _kind(cols[yi]) if 0 <= yi < len(cols) else None
+    if k in ("force", "stress"):
+        return "force_extension" if k == "force" else "stress_strain"
+    return "force_extension" if any(_kind(c) == "force" for c in cols) else "stress_strain"
 
 
 def guess_continuation(cols, taken=()) -> int | None:
@@ -137,24 +177,63 @@ def _runs(rows) -> list[tuple[int, int]]:
     return out
 
 
+def _unitish(cell) -> bool:
+    c = str(cell).strip()
+    c = c.strip("()[] ")
+    return bool(c) and not any(ch in c for ch in "()[]") and (
+        c.lower() in TIME_UNITS or column_unit(f"x ({c})") is not None)
+
+
+def _is_units_row(row) -> bool:
+    cells = [c for c in row if not _blank(c)]
+    return bool(cells) and 2 * sum(_unitish(c) for c in cells) >= len(cells)
+
+
+def _header(rows, pre: list[int], lo: int) -> tuple[int, list]:
+    """(names row index, rows under it: units and tags) for the header right above row lo.
+
+    Up to three adjacent rows ending just above the data (blank rows in between allowed) form
+    the header; the one with most long words is the names row, rows under it are units or tags.
+    """
+    h = pre[-1]
+    if any(rows[i] for i in range(h + 1, lo)):
+        return h, []  # something else sits between: no units row
+    block = [h]
+    while len(block) < 3 and block[0] - 1 in pre:
+        block.insert(0, block[0] - 1)
+    if len(block) == 1:
+        return h, []
+    def score(i):
+        cells = [str(c) for c in rows[i] if not _blank(c)]
+        if _is_units_row(rows[i]):
+            return (-1, 0, 0)
+        return (sum(len(c) > 6 and any(ch.isalpha() for ch in c) for c in cells), len(cells), i)
+    names = max(block, key=score)
+    return names, [rows[i] for i in block if i > names]
+
+
 def _frame(rows, gap_start: int, lo: int, hi: int) -> tuple[pd.DataFrame, list | None]:
     """DataFrame of rows[lo:hi], named from the header found in rows[gap_start:lo]; also the header row."""
     width = len(rows[lo])
     names = [f"Sütun {k + 1}" for k in range(width)]
-    pre = [i for i in range(gap_start, lo) if len(rows[i]) >= 2]
+    pre = [i for i in range(gap_start, lo) if len(rows[i]) >= 2 and not _is_numeric_row(rows[i])]
     hdr = None
     if pre:
-        h, units = pre[-1], None
-        short = all(len(str(c)) <= 6 for c in rows[h] if not _blank(c))
-        if len(pre) >= 2 and pre[-2] == h - 1 and h == lo - 1 and short:
-            units, h = rows[h], pre[-2]
+        h, below = _header(rows, pre, lo)
         hdr = rows[h]
         for k in range(width):
             if k < len(hdr) and not _blank(hdr[k]):
                 names[k] = str(hdr[k]).strip()
-            if units and k < len(units) and not _blank(units[k]):
-                u = str(units[k]).strip()
-                names[k] = f"{names[k]} {u}" if u[:1] in "([" else f"{names[k]} ({u})"
+            unit = None
+            for r in below:  # tags (e.g. a test temperature) go before the unit
+                if k < len(r) and not _blank(r[k]):
+                    c = str(r[k]).strip()
+                    if _is_units_row(r):
+                        unit = c
+                    else:
+                        names[k] = f"{names[k]} {c}"
+            if unit:
+                names[k] = f"{names[k]} {unit}" if unit[:1] in "([" else f"{names[k]} ({unit})"
     seen: dict[str, int] = {}
     for k, n in enumerate(names):
         seen[n] = seen.get(n, 0) + 1

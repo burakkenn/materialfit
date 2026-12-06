@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { app } from '../lib/store.svelte';
+  import { ACCEPT } from '../lib/files';
 
   let dragging = $state(false);
   let depth = 0;
@@ -70,7 +71,7 @@
     {/if}
   </section>
 {/if}
-<input bind:this={picker} type="file" accept=".csv,.txt,.xlsx,.xls" multiple hidden onchange={picked} />
+<input bind:this={picker} type="file" accept={ACCEPT} multiple hidden onchange={picked} />
 
 <style>
   .zone {

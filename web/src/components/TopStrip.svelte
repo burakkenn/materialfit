@@ -3,6 +3,7 @@
   import Field from './Field.svelte';
   import NumberBox from './NumberBox.svelte';
   import { parseNum } from '../lib/parse';
+  import { ACCEPT } from '../lib/files';
   import ThemeToggle from './ThemeToggle.svelte';
   import { app } from '../lib/store.svelte';
   import type { Theme } from '../lib/theme';
@@ -51,8 +52,8 @@
       <button onclick={() => app.loadSample()}><Icon name="flask" size={16} /> Örnek veri</button>
     {/if}
     {#if errFor('file') ?? app.skipped}<span class="fileerr" role="alert">{errFor('file') ?? app.skipped}</span>{/if}
-    <input bind:this={picker} type="file" accept=".csv,.txt,.xlsx,.xls" multiple hidden onchange={picked} />
-    <input bind:this={adder} type="file" accept=".csv,.txt,.xlsx,.xls" multiple hidden onchange={added} />
+    <input bind:this={picker} type="file" accept={ACCEPT} multiple hidden onchange={picked} />
+    <input bind:this={adder} type="file" accept={ACCEPT} multiple hidden onchange={added} />
 
     <div class="seg" role="group" aria-label="Veri türü">
       <button class:on={!force} disabled={off} onclick={() => app.setInput('mode', 'stress_strain')}>Gerilme–Birim şekil</button>

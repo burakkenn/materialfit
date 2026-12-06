@@ -15,7 +15,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from materialfit.ansys_export import apdl_snippet, workbench_csv
 from materialfit.average import average
 from materialfit.elastic import auto_elastic_range, fixed_modulus
-from materialfit.io import guess_columns, guess_continuation, load_table, load_tables, to_engineering
+from materialfit.io import (guess_columns, guess_continuation, guess_mode, load_table, load_tables,
+                           to_engineering)
 from materialfit.notes import InputError, Note
 from materialfit.pipeline import analyze, check_points
 
@@ -26,7 +27,6 @@ from .serialize import analysis_json, average_json, member_json
 REPO = Path(__file__).resolve().parent.parent
 SAMPLE_PATH = REPO / "samples" / "ornek_celik.csv"
 SAMPLE_DEFAULTS = {"A0": 78.5, "L0": 50}
-FORCE_HINTS = ("kuvvet", "force", "(n)")
 
 
 class SettingsBody(BaseModel):
@@ -95,7 +95,6 @@ def describe(df, name: str, is_sample: bool) -> dict:
     cols = [str(c) for c in df.columns]
     xi, yi = guess_columns(cols)
     x2 = guess_continuation(cols, (xi, yi))
-    force = any(h in c.lower() for c in cols for h in FORCE_HINTS)
     return {
         "file_id": store.put(df, name, is_sample),
         "name": name,
@@ -103,7 +102,7 @@ def describe(df, name: str, is_sample: bool) -> dict:
         "columns": cols,
         "guess": [xi, yi],
         "guess_x2": x2,
-        "mode_guess": "force_extension" if force else "stress_strain",
+        "mode_guess": guess_mode(cols, yi),
         "is_sample": is_sample,
         "defaults": dict(SAMPLE_DEFAULTS) if is_sample else {"A0": None, "L0": None},
         "more": [],

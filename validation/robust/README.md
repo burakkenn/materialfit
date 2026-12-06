@@ -33,5 +33,9 @@ Polimer (Shimadzu, tek dosyada 5 numune + üstte ölçü/sonuç tabloları): ön
 (2.2–3.4 vs 1.1–2.1 GPa): polimerde E, ISO 527'deki gibi %0.05–0.25 gerinim aralığından
 alınmalı; MaterialFit metaller için yapıldığından bu kapsam dışı.
 
-Henüz çözülmeyenler (sonraki adımlar): Eurofer başlık adları,
-dosya seçicide .lis, Almanca sütun ipuçları, birim satırının başlık sanılması.
+Başlık ve sütun tahmini: Eurofer'deki 3 satırlık başlık ("Eng. Stress" + "MPa" + "25C")
+artık "Eng. Stress 25C (MPa)"; bakırdaki "segments; mm/mm; MPa" birim satırı tanınıyor;
+Almanca .lis dosyasında Dehnung/Spannung/Weg kendiliğinden seçiliyor.
+
+Bilinen zayıf noktalar: başı kavisli eğrilerde E (Cu B_01 75.6 vs 104 GPa, Cu C_09);
+Eurofer verisinde ilk ~170 MPa'da gerinim hiç artmıyor, E (103 / 40 GPa) güvenilmez.
