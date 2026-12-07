@@ -3,6 +3,26 @@
   import { app } from '../lib/store.svelte';
   import { gpa, mpa, pct, num } from '../lib/format';
   import { changedKeys, type Results } from '../lib/diff';
+  import Icon from './Icon.svelte';
+  import * as api from '../lib/api';
+  import { saveBlob, summaryName } from '../lib/save';
+
+  let saveErr = $state<string | null>(null);
+
+  async function saveSummary() {
+    const req = app.request();
+    if (!req) return;
+    saveErr = null;
+    try {
+      const blob = await api.exportSummary(req, app.title.trim());
+      const name = app.isAverage
+        ? summaryName(app.specimens[0].info.name, app.specimens.filter((p) => p.included).length, app.title)
+        : summaryName(app.file?.name ?? '', undefined, app.title, app.multi);
+      await saveBlob(blob, name);
+    } catch (e) {
+      saveErr = e instanceof api.ApiError ? e.message : 'Özet kaydedilemedi.';
+    }
+  }
 
   const res = $derived(app.result);
   const r = $derived(res?.results ?? null);
@@ -66,6 +86,11 @@
     {/key}
   {/each}
   <p class="r2 mono">{sd ? '± numuneler arası sapma' : r && r.r2 !== null ? `R² (E) = ${num(r.r2, 4)}` : ' '}</p>
+  <button class="save" disabled={!res} onclick={saveSummary}
+    title="Sonuçlar, ayarlar, E aralığı, R², uyarılar ve her numune tek Excel dosyasında">
+    <Icon name="download" size={16} /> Sonuç özetini kaydet (Excel)
+  </button>
+  {#if saveErr}<p class="err" role="alert">{saveErr}</p>{/if}
 </div>
 
 <style>
@@ -77,6 +102,8 @@
   .val small { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
   .skel { width: 72px; height: 12px; border-radius: 6px; background: var(--field); }
   .r2 { margin: 6px 0 0; min-height: 18px; white-space: pre; font-size: 12px; color: var(--muted); }
+  .save { width: 100%; margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .err { margin: 6px 0 0; font-size: 12px; color: var(--series-2); }
   .flash { animation: flash 900ms ease-out; }
   @keyframes flash { from { background: var(--tint); } to { background: transparent; } }
 </style>

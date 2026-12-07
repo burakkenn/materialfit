@@ -23,6 +23,8 @@ from materialfit.pipeline import analyze, check_points
 from . import settings as settings_mod
 from . import store
 from .serialize import analysis_json, average_json, member_json
+from .summary import Specimen as SummarySpecimen
+from .summary import Summary, summary_xlsx
 
 REPO = Path(__file__).resolve().parent.parent
 SAMPLE_PATH = REPO / "samples" / "ornek_celik.csv"
@@ -64,6 +66,79 @@ class AverageIn(BaseModel):
     nu: float = 0.3
     z_pct: float | None = None
     alpha: float | None = None
+
+
+class SummaryIn(AnalyzeIn):
+    title: str = ""
+
+
+class AverageSummaryIn(AverageIn):
+    title: str = ""
+
+
+MODE_LABEL = {"stress_strain": "Gerilme–Birim şekil", "force_extension": "Kuvvet–Uzama"}
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def _settings(mode, x_col, y_col, x2_col, A0, L0, body, manual_range) -> list[tuple[str, object]]:
+    rows = [("Veri türü", MODE_LABEL[mode]), ("X sütunu", x_col), ("Y sütunu", y_col)]
+    if x2_col:
+        rows.append(("Devam sütunu", x2_col))
+    if mode == "force_extension":
+        rows += [("A₀ (mm²)", "—" if A0 is None else A0), ("L₀ (mm)", "—" if L0 is None else L0)]
+    rows.append(("ν", body.nu))
+    if body.z_pct:
+        rows.append(("Z (%)", body.z_pct))
+    if body.alpha is not None:
+        rows.append(("α (Swift payı)", body.alpha))
+    rows.append(("E aralığı seçimi", manual_range))
+    return rows
+
+
+def _notes(data: dict) -> list[str]:
+    return [n["text"] for n in data["notes"]]
+
+
+def single_summary(body: SummaryIn) -> Summary:
+    a, auto = run_analysis(body)
+    data = analysis_json(a, auto)
+    return Summary(
+        title=body.title.strip(), files=[store.get(body.file_id).name], results=data["results"],
+        settings=_settings(body.mode, body.x_col, body.y_col, body.x2_col, body.A0, body.L0, body,
+                           "elle" if body.range else "otomatik"),
+        notes=_notes(data), e_range=tuple(a.elastic.stress_range), r2=a.elastic.r2)
+
+
+def average_summary(body: AverageSummaryIn) -> Summary:
+    avg, included, members = run_average(body)
+    data = average_json(avg, included, members)
+    first = body.specimens[0]
+    specimens = []
+    for s, m in zip(body.specimens, members):
+        name = store.get(s.file_id).name
+        if m["error"]:
+            specimens.append(SummarySpecimen(name, s.included, None, error=m["error"]))
+            continue
+        a = analyze_specimen(s.file_id, s.mode, s.x_col, s.y_col, s.A0, s.L0, s.range, s.x2_col)
+        specimens.append(SummarySpecimen(
+            name, s.included, analysis_json(a, a.elastic.stress_range)["results"],
+            e_range=tuple(a.elastic.stress_range), A0=s.A0 if s.mode == "force_extension" else None))
+    files = list(dict.fromkeys(store.get(s.file_id).name.split(" #")[0] for s in body.specimens))
+    same = lambda k: len({getattr(s, k) for s in body.specimens}) == 1  # noqa: E731
+    manual = sum(s.range is not None for s in body.specimens)
+    return Summary(
+        title=body.title.strip(), files=files, results=data["results"], sd=data["stats"]["sd"],
+        settings=_settings(first.mode, first.x_col if same("x_col") else "numuneye göre",
+                           first.y_col if same("y_col") else "numuneye göre", first.x2_col if same("x2_col") else None,
+                           first.A0 if same("A0") else "numuneye göre (Numuneler sayfası)",
+                           first.L0 if same("L0") else "numuneye göre", body,
+                           "otomatik" if not manual else f"{manual} numunede elle"),
+        notes=_notes(data), specimens=specimens)
+
+
+def xlsx_response(s: Summary) -> Response:
+    return Response(summary_xlsx(s), media_type=XLSX,
+                    headers={"Content-Disposition": 'attachment; filename="materialfit_ozet.xlsx"'})
 
 
 class SpaStaticFiles(StaticFiles):
@@ -238,6 +313,14 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None) 
     def export_apdl(body: AnalyzeIn):
         a, _ = run_analysis(body)
         return {"text": apdl_snippet(a.elastic.E, a.nu, a.table)}
+
+    @app.post("/api/export/summary")
+    def export_summary(body: SummaryIn):
+        return xlsx_response(single_summary(body))
+
+    @app.post("/api/average/summary")
+    def average_summary_endpoint(body: AverageSummaryIn):
+        return xlsx_response(average_summary(body))
 
     @app.post("/api/average")
     def average_endpoint(body: AverageIn):

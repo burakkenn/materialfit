@@ -128,7 +128,7 @@ async function send(url: string, init: RequestInit): Promise<Response> {
 
 const isAverage = (req: Req): req is AverageReq => 'specimens' in req;
 
-const json = (req: Req): RequestInit => ({
+const json = (req: Req | (Req & { title: string })): RequestInit => ({
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(req),
@@ -150,6 +150,13 @@ export async function analyze(req: Req): Promise<AnalyzeResult> {
 
 export async function exportCsv(req: Req): Promise<Blob> {
   const res = await send(isAverage(req) ? '/api/average/csv' : '/api/export/csv', json(req));
+  if (!res.ok) throw await toError(res);
+  return res.blob();
+}
+
+/** Excel workbook with the results, settings, notes and (several specimens) one row per specimen. */
+export async function exportSummary(req: Req, title: string): Promise<Blob> {
+  const res = await send(isAverage(req) ? '/api/average/summary' : '/api/export/summary', json({ ...req, title }));
   if (!res.ok) throw await toError(res);
   return res.blob();
 }

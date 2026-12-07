@@ -21,15 +21,30 @@ const fileStem = (fileName: string) =>
  * A named work uses its name instead ("<name>_ansys.csv"); one specimen of a named group adds its file.
  */
 export function csvName(fileName: string, averageOf?: number, title = '', oneOfGroup = false): string {
+  return exportName('_ansys.csv', fileName, averageOf, title, oneOfGroup);
+}
+
+/** Same rule as csvName, for the Excel result summary: "<name>_ozet.xlsx". */
+export function summaryName(fileName: string, averageOf?: number, title = '', oneOfGroup = false): string {
+  return exportName('_ozet.xlsx', fileName, averageOf, title, oneOfGroup);
+}
+
+function exportName(end: string, fileName: string, averageOf?: number, title = '', oneOfGroup = false): string {
   let stem = clean(title);
   if (stem) {
     if (oneOfGroup && fileStem(fileName)) stem += `_${fileStem(fileName)}`;
-    return `${stem}_ansys.csv`;
+    return stem + end;
   }
   stem = fileStem(fileName) || 'materialfit';
   if (averageOf && averageOf > 1) stem += `_ortalama_${averageOf}_numune`;
-  return `${stem}_ansys.csv`;
+  return stem + end;
 }
+
+const TYPES: Record<string, { description: string; accept: Record<string, string[]> }> = {
+  csv: { description: 'CSV dosyası', accept: { 'text/csv': ['.csv'] } },
+  xlsx: { description: 'Excel dosyası',
+    accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } },
+};
 
 function browserDownload(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
@@ -54,7 +69,7 @@ export async function saveBlob(blob: Blob, name: string, env: SaveEnv = defaultE
     try {
       const handle = await env.picker({
         suggestedName: name,
-        types: [{ description: 'CSV dosyası', accept: { 'text/csv': ['.csv'] } }],
+        types: [TYPES[name.split('.').pop() ?? ''] ?? TYPES.csv],
       });
       const out = await handle.createWritable();
       await out.write(blob);
