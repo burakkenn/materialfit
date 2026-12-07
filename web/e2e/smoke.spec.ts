@@ -10,6 +10,16 @@ test('smoke: sample → results → export → theme', async ({ page }) => {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 
+  // stands in for the system "Save as" window: records the suggested name and what gets written
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.showSaveFilePicker = async (opts: { suggestedName: string }) => ({
+      createWritable: async () => ({
+        write: async (b: Blob) => { w.__saved = { name: opts.suggestedName, text: await b.text() }; },
+        close: async () => {},
+      }),
+    });
+  });
   await page.goto('/');
   await expect(page.getByText('Çekme testi dosyanı buraya bırak')).toBeVisible();
 
@@ -19,12 +29,10 @@ test('smoke: sample → results → export → theme', async ({ page }) => {
   await page.getByRole('tab', { name: /UTS sonrası/ }).click();
   await expect(page.getByLabel('α (Swift payı)')).toBeVisible();
 
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: /Workbench CSV indir/ }).click(),
-  ]);
-  expect(download.suggestedFilename()).toBe('materialfit_ansys.csv');
-  const text = await readFile(await download.path(), 'utf8');
+  await page.getByRole('button', { name: /Workbench CSV indir/ }).click();
+  const saved = await page.waitForFunction(() => (window as unknown as { __saved?: unknown }).__saved);
+  const { name, text } = (await saved.jsonValue()) as { name: string; text: string };
+  expect(name).toBe('ornek_celik_ansys.csv');
   expect(text.replace(/^\uFEFF/, '').split(/\r?\n/)[0]).toBe('Plastic Strain [-],Stress [MPa]');
 
   await page.getByRole('button', { name: 'Koyu temaya geç' }).click();
@@ -73,10 +81,13 @@ test('several specimens: average → one specimen → back', async ({ page }) =>
   await expect(page.getByText('±1 sapma')).toBeVisible();
   await page.getByLabel('deney3.csv ortalamaya dahil').uncheck();
   await expect(page.getByText('Ortalama (3 numune)')).toBeVisible();
+  // a browser without the "Save as" window: plain download with the suggested name
+  await page.evaluate(() => { delete (window as unknown as Record<string, unknown>).showSaveFilePicker; });
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: /Workbench CSV indir/ }).click(),
   ]);
+  expect(download.suggestedFilename()).toBe('deney1_ortalama_3_numune_ansys.csv');
   expect((await readFile(await download.path(), 'utf8')).split(/\r?\n/).length).toBeGreaterThan(10);
   expect(errors).toEqual([]);
 });

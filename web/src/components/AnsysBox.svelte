@@ -3,6 +3,7 @@
   import { app } from '../lib/store.svelte';
   import * as api from '../lib/api';
   import { num } from '../lib/format';
+  import { csvName, saveBlob } from '../lib/save';
 
   const res = $derived(app.result);
   const brittle = $derived(res?.brittle ?? false);
@@ -18,16 +19,13 @@
     err = null;
     try {
       const blob = await api.exportCsv(req);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'materialfit_ansys.csv';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      // the system "Save as" window opens with this name; the user can rename it and pick the folder
+      const name = app.isAverage
+        ? csvName(app.specimens[0].info.name, app.specimens.filter((p) => p.included).length)
+        : csvName(app.file?.name ?? '');
+      await saveBlob(blob, name);
     } catch (e) {
-      err = e instanceof api.ApiError ? e.message : 'CSV indirilemedi.';
+      err = e instanceof api.ApiError ? e.message : 'CSV kaydedilemedi.';
     }
   }
 

@@ -1,0 +1,45 @@
+import { describe, it, expect, vi } from 'vitest';
+import { csvName, saveBlob } from './save';
+
+describe('csvName', () => {
+  it('uses the loaded file name', () => {
+    expect(csvName('Tensile_B_01.lis')).toBe('Tensile_B_01_ansys.csv');
+    expect(csvName('ornek_celik.csv')).toBe('ornek_celik_ansys.csv');
+  });
+  it('a specimen of a multi-specimen file keeps its number', () => {
+    expect(csvName('t0036_01.csv #2')).toBe('t0036_01_2_ansys.csv');
+  });
+  it('the average says so', () => {
+    expect(csvName('Zx2.csv', 3)).toBe('Zx2_ortalama_3_numune_ansys.csv');
+  });
+  it('characters Windows refuses are replaced', () => {
+    expect(csvName('a:b?c.csv')).toBe('a_b_c_ansys.csv');
+  });
+  it('no name falls back to a fixed one', () => {
+    expect(csvName('')).toBe('materialfit_ansys.csv');
+  });
+});
+
+describe('saveBlob', () => {
+  const blob = new Blob(['a,b']);
+
+  it('asks where to save with the suggested name and writes the file', async () => {
+    const write = vi.fn(), close = vi.fn();
+    const picker = vi.fn().mockResolvedValue({ createWritable: async () => ({ write, close }) });
+    expect(await saveBlob(blob, 'x_ansys.csv', { picker })).toBe('saved');
+    expect(picker.mock.calls[0][0].suggestedName).toBe('x_ansys.csv');
+    expect(write).toHaveBeenCalledWith(blob);
+    expect(close).toHaveBeenCalled();
+  });
+
+  it('closing the window is not an error', async () => {
+    const picker = vi.fn().mockRejectedValue(new DOMException('no', 'AbortError'));
+    expect(await saveBlob(blob, 'x.csv', { picker })).toBe('cancelled');
+  });
+
+  it('without a save window the browser download is used', async () => {
+    const download = vi.fn();
+    expect(await saveBlob(blob, 'x.csv', { picker: undefined, download })).toBe('downloaded');
+    expect(download).toHaveBeenCalledWith(blob, 'x.csv');
+  });
+});
