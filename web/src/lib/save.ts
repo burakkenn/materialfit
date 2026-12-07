@@ -11,11 +11,22 @@ export interface SaveEnv {
   download?: (blob: Blob, name: string) => void;
 }
 
-/** "<file name>_ansys.csv"; for the average "<first file>_ortalama_<n>_numune_ansys.csv". */
-export function csvName(fileName: string, averageOf?: number): string {
-  let stem = fileName.replace(/\s*#(\d+)$/, '_$1').replace(/\.[A-Za-z0-9]{1,5}(?=(_\d+)?$)/, '');
-  stem = stem.replace(/[<>:"/\|?*\u0000-\u001f]+/g, '_').replace(/\s+/g, '_').replace(/^[._]+|[._]+$/g, '');
-  if (!stem) stem = 'materialfit';
+const clean = (s: string) =>
+  s.replace(/[<>:"/\|?*\u0000-\u001f]+/g, '_').replace(/\s+/g, '_').replace(/^[._]+|[._]+$/g, '');
+const fileStem = (fileName: string) =>
+  clean(fileName.replace(/\s*#(\d+)$/, '_$1').replace(/\.[A-Za-z0-9]{1,5}(?=(_\d+)?$)/, ''));
+
+/**
+ * "<file name>_ansys.csv"; for the average "<first file>_ortalama_<n>_numune_ansys.csv".
+ * A named work uses its name instead ("<name>_ansys.csv"); one specimen of a named group adds its file.
+ */
+export function csvName(fileName: string, averageOf?: number, title = '', oneOfGroup = false): string {
+  let stem = clean(title);
+  if (stem) {
+    if (oneOfGroup && fileStem(fileName)) stem += `_${fileStem(fileName)}`;
+    return `${stem}_ansys.csv`;
+  }
+  stem = fileStem(fileName) || 'materialfit';
   if (averageOf && averageOf > 1) stem += `_ortalama_${averageOf}_numune`;
   return `${stem}_ansys.csv`;
 }

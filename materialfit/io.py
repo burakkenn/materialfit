@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from materialfit.dropout import find_dropout, stitch
+from materialfit.meta import specimen_sizes
 from materialfit.loops import envelope_mask, find_loops, unload_modulus
 from materialfit.notes import InputError, Note
 from materialfit.units import column_unit
@@ -279,7 +280,10 @@ def load_tables(source, filename: str) -> list[pd.DataFrame]:
         if header is None:
             header = _frame(rows, gap, lo, lo + 1)[1]
     blocks[-1][2] = len(rows)  # the last block runs to the end, as a single table always did
-    return [_frame(rows, *b)[0] for b in blocks]
+    dfs = [_frame(rows, *b)[0] for b in blocks]
+    for df, size in zip(dfs, specimen_sizes(rows[:blocks[0][1]], len(dfs), _num)):
+        df.attrs.update(size)  # A0 / L0 written in the file, offered as defaults
+    return dfs
 
 
 def load_table(source, filename: str) -> pd.DataFrame:

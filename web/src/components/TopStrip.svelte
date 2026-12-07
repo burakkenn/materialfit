@@ -2,6 +2,7 @@
   import Icon from './Icon.svelte';
   import Field from './Field.svelte';
   import NumberBox from './NumberBox.svelte';
+  import A0Calc from './A0Calc.svelte';
   import { parseNum } from '../lib/parse';
   import { ACCEPT } from '../lib/files';
   import ThemeToggle from './ThemeToggle.svelte';
@@ -17,6 +18,9 @@
   const errFor = (...fields: string[]) =>
     app.error && fields.includes(app.error.field) ? app.error.message : null;
   const general = $derived(errFor('genel'));
+  /** "✓ dosyadan" while the box still holds the value read from the file's header. */
+  const fromFile = (k: 'A0' | 'L0') =>
+    app.file?.defaults_from_file && app.inputs[k] !== null && app.inputs[k] === app.file.defaults[k] ? '✓ dosyadan' : null;
 
   function added() {
     void app.addFiles([...(adder.files ?? [])]);
@@ -34,6 +38,11 @@
     <h1>MaterialFit</h1>
 
     {#if app.file}
+      <label class="title" title="Çalışmanın adı: son çalışmalar listesinde ve CSV adında görünür">
+        <Icon name="pencil" size={14} />
+        <input value={app.title} placeholder="adsız çalışma" maxlength="60" aria-label="Çalışma adı"
+          oninput={(e) => app.setTitle(e.currentTarget.value)} />
+      </label>
       <span class="chip" title={app.isAverage ? undefined : app.file.name}>
         <Icon name="file" size={16} />
         {#if app.isAverage}
@@ -85,10 +94,11 @@
       </select>
     </Field>
     {#if force}
-      <Field label="A₀ (mm²)" error={errFor('A0')}>
+      <Field label="A₀ (mm²)" error={errFor('A0')} hint={fromFile('A0')}>
         <NumberBox disabled={off} value={app.inputs.A0} onchange={(v) => app.setInput('A0', v)} />
       </Field>
-      <Field label="L₀ (mm)" error={errFor('L0')}>
+      <A0Calc disabled={off} onapply={(v) => app.setInput('A0', v)} />
+      <Field label="L₀ (mm)" error={errFor('L0')} hint={fromFile('L0')}>
         <NumberBox disabled={off} value={app.inputs.L0} onchange={(v) => app.setInput('L0', v)} />
       </Field>
     {/if}
@@ -109,8 +119,18 @@
   .inputs { align-items: flex-start; }
   h1 { margin: 0 8px 0 0; font-size: 18px; }
   button { display: inline-flex; align-items: center; gap: 6px; }
+  .title {
+    display: inline-flex; align-items: center; gap: 6px; width: 170px;
+    padding: 0 12px; border-radius: 999px; background: var(--field); color: var(--muted);
+  }
+  .title:focus-within { color: var(--accent-ink); box-shadow: 0 0 0 2px var(--tint); }
+  .title input {
+    flex: 1; min-width: 0; border: 0; background: transparent; padding: 6px 0;
+    font-weight: 600; color: var(--ink); box-shadow: none; outline: none;
+  }
+  .title input::placeholder { color: var(--muted); font-weight: 500; }
   .chip {
-    display: inline-flex; align-items: center; gap: 8px; max-width: 320px;
+    display: inline-flex; align-items: center; gap: 8px; max-width: 240px;
     padding: 6px 12px; border-radius: 999px; background: var(--tint); color: var(--accent-ink);
   }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
@@ -120,6 +140,6 @@
   .seg button.on { background: var(--tab-active); color: var(--tab-active-ink); }
   .fileerr { font-size: 12px; color: var(--series-2); }
   .spacer { flex: 1; }
-  .status { font-size: 12px; color: var(--muted); min-width: 90px; text-align: right; }
+  .status { font-size: 12px; color: var(--muted); text-align: right; }
   .general { margin: 0; align-self: center; font-size: 12px; color: var(--series-2); }
 </style>
