@@ -21,8 +21,8 @@
       const blob = await api.exportCsv(req);
       // the system "Save as" window opens with this name; the user can rename it and pick the folder
       const name = app.isAverage
-        ? csvName(app.specimens[0].info.name, app.specimens.filter((p) => p.included).length)
-        : csvName(app.file?.name ?? '');
+        ? csvName(app.specimens[0].info.name, app.specimens.filter((p) => p.included).length, app.title)
+        : csvName(app.file?.name ?? '', undefined, app.title, app.multi);
       await saveBlob(blob, name);
     } catch (e) {
       err = e instanceof api.ApiError ? e.message : 'CSV kaydedilemedi.';

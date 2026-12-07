@@ -3,6 +3,7 @@
   import Icon from './Icon.svelte';
   import { app } from '../lib/store.svelte';
   import { ACCEPT } from '../lib/files';
+  import { ago, workLabel, SHOWN } from '../lib/works';
 
   let dragging = $state(false);
   let depth = 0;
@@ -68,8 +69,31 @@
     </div>
     {#if app.error && app.error.field === 'file'}
       <p class="err" role="alert">{app.error.message}</p>
+    {:else if app.notice}
+      <p class="err" role="status">{app.notice}</p>
     {/if}
   </section>
+  {#if app.recent.length}
+    <section class="recent card" aria-label="Son çalışmalar">
+      <h3>Son çalışmalar</h3>
+      <ul>
+        {#each app.recent.slice(0, SHOWN) as w (w.id)}
+          {@const l = workLabel(w)}
+          <li>
+            <button class="item" disabled={app.busy} onclick={() => app.open(w.id)}>
+              <span class="ic"><Icon name={w.specimens.length > 1 ? 'layers' : 'file'} size={16} /></span>
+              <span class="txt">
+                <span class="t">{l.title}</span>
+                <span class="s">{l.sub}</span>
+              </span>
+              <span class="when">{ago(w.savedAt)}</span>
+            </button>
+          </li>
+        {/each}
+      </ul>
+      <p class="foot"><Icon name="clock" size={14} /> Sayfayı yenilersen son çalışman kaldığı yerden kendiliğinden geri açılır.</p>
+    </section>
+  {/if}
 {/if}
 <input bind:this={picker} type="file" accept={ACCEPT} multiple hidden onchange={picked} />
 
@@ -87,6 +111,24 @@
   .fmt { margin: 0; font-size: 12px; color: var(--muted); }
   .actions { display: flex; gap: 10px; margin-top: 14px; }
   .err { margin: 10px 0 0; color: var(--series-2); }
+  .recent { padding: 14px 18px; display: flex; flex-direction: column; gap: 6px; }
+  h3 { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .item {
+    width: 100%; display: flex; align-items: center; gap: 12px; text-align: left;
+    padding: 9px 10px; background: transparent; border-radius: 10px;
+  }
+  .item:hover:not(:disabled) { background: var(--field); }
+  .ic {
+    flex: none; display: inline-flex; padding: 7px; border-radius: 9px;
+    background: var(--tint); color: var(--accent-ink);
+  }
+  .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .t, .s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t { font-weight: 600; }
+  .s { font-size: 12px; color: var(--muted); }
+  .when { flex: none; font-size: 12px; color: var(--muted); }
+  .foot { margin: 6px 0 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
   .overlay {
     position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 8px; pointer-events: none;

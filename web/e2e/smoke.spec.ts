@@ -37,8 +37,14 @@ test('smoke: sample → results → export → theme', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Koyu temaya geç' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByLabel('Çalışma adı').fill('Deneme çeliği');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  // the open work comes back by itself after a reload, name included
+  await expect(page.getByLabel('Çalışma adı')).toHaveValue('Deneme çeliği', { timeout: 3000 });
+  await expect(page.getByText('GPa').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Boş hâle dön' }).click();
+  await expect(page.getByRole('region', { name: 'Son çalışmalar' })).toContainText('Deneme çeliği');
 
   expect(errors).toEqual([]);
   const outside = requests.filter(

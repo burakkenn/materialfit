@@ -12,6 +12,7 @@
 
   let theme: Theme = $state('light');
   loadTheme().then((t) => (theme = t));
+  void app.restore(); // reopens the work that was open before the page was reloaded
 
   const res = $derived(app.result);
   const rangeError = $derived(app.error?.field === 'range' ? app.error.message : null);

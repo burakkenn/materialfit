@@ -1,26 +1,32 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  let { label, error = null, wide = false, children }: {
+  let { label, error = null, hint = null, wide = false, mid = false, children }: {
     label: string;
     error?: string | null;
+    /** Quiet note under the box, shown when there is no error. */
+    hint?: string | null;
     wide?: boolean;
+    mid?: boolean;
     children: Snippet;
   } = $props();
 </script>
 
-<label class="field" class:wide class:bad={!!error}>
+<label class="field" class:wide class:mid class:bad={!!error}>
   <span class="label">{label}</span>
   {@render children()}
-  <span class="err" role={error ? 'alert' : undefined}>{error ?? ''}</span>
+  {#if !error && hint}<span class="hint">{hint}</span>
+  {:else}<span class="err" role={error ? 'alert' : undefined}>{error ?? ''}</span>{/if}
 </label>
 
 <style>
   .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; width: 96px; }
   .field.wide { width: 176px; }
+  .field.mid { width: 128px; }
   .label { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
   .field :global(input), .field :global(select) { width: 100%; }
   .bad :global(input), .bad :global(select) { border-color: var(--series-2); }
   /* fixed height so an error message never moves the layout */
+  .hint { min-height: 15px; font-size: 11px; line-height: 15px; color: var(--accent-ink); font-weight: 600; }
   .err { min-height: 15px; font-size: 11px; line-height: 15px; color: var(--series-2); }
 </style>

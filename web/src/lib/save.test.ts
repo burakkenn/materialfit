@@ -15,6 +15,12 @@ describe('csvName', () => {
   it('characters Windows refuses are replaced', () => {
     expect(csvName('a:b?c.csv')).toBe('a_b_c_ansys.csv');
   });
+  it('a named work uses its name', () => {
+    expect(csvName('Zx2.csv', 5, 'CuZn21Si3P B serisi')).toBe('CuZn21Si3P_B_serisi_ansys.csv');
+    expect(csvName('Al.csv', undefined, 'Al 6061.T6')).toBe('Al_6061.T6_ansys.csv');
+    expect(csvName('B_02.lis', undefined, 'B serisi', true)).toBe('B_serisi_B_02_ansys.csv');
+    expect(csvName('x.csv', undefined, '   ')).toBe('x_ansys.csv');
+  });
   it('no name falls back to a fixed one', () => {
     expect(csvName('')).toBe('materialfit_ansys.csv');
   });

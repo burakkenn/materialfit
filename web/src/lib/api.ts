@@ -27,6 +27,8 @@ export interface LoadInfo {
   mode_guess: Mode;
   is_sample: boolean;
   defaults: { A0: number | null; L0: number | null };
+  /** A0/L0 in `defaults` were read from the file's own header. */
+  defaults_from_file?: boolean;
   /** The file's other specimens when the machine wrote several into one file; usually empty. */
   more?: LoadInfo[];
 }

@@ -313,3 +313,68 @@ describe('several specimens', () => {
     expect(s.error?.field).toBe('file');
   });
 });
+
+describe('recent works', () => {
+  const mem = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k) };
+  };
+  const loadMock = api.load as unknown as ReturnType<typeof vi.fn>;
+
+  it('a calculated work is remembered and reopened after a reload', async () => {
+    const kv = mem();
+    const s = new AppState(kv);
+    loadMock.mockResolvedValueOnce(info);
+    mocked.mockResolvedValue(res(1));
+    await s.loadFile(new File(['x'], 'x.csv'));
+    s.setInput('A0', 19.7);
+    await vi.advanceTimersByTimeAsync(300);
+    s.setTitle('B serisi');
+    expect(s.recent).toHaveLength(1);
+
+    const again = new AppState(kv); // page reload
+    await again.restore();
+    expect(again.file?.file_id).toBe('f1');
+    expect(again.inputs.A0).toBe(19.7);
+    expect(again.title).toBe('B serisi');
+  });
+
+  it('"Boş hâle dön" keeps the list but nothing reopens on reload', async () => {
+    const kv = mem();
+    const s = new AppState(kv);
+    loadMock.mockResolvedValueOnce(info);
+    mocked.mockResolvedValue(res(1));
+    await s.loadFile(new File(['x'], 'x.csv'));
+    s.reset();
+    const again = new AppState(kv);
+    await again.restore();
+    expect(again.file).toBeNull();
+    expect(again.recent).toHaveLength(1);
+  });
+
+  it('a work whose file the server lost is dropped with a note', async () => {
+    const kv = mem();
+    const s = new AppState(kv);
+    loadMock.mockResolvedValueOnce(info);
+    mocked.mockResolvedValue(res(1));
+    await s.loadFile(new File(['x'], 'x.csv'));
+    const again = new AppState(kv);
+    mocked.mockRejectedValue(new api.ApiError('Dosya bulunamadı, tekrar yükle.', 'file'));
+    await again.restore();
+    expect(again.file).toBeNull();
+    expect(again.recent).toHaveLength(0);
+    expect(again.notice).toContain('x.csv');
+  });
+
+  it('loading the same unnamed file again does not fill the list with copies', async () => {
+    const kv = mem();
+    const s = new AppState(kv);
+    mocked.mockResolvedValue(res(1));
+    loadMock.mockResolvedValueOnce(info).mockResolvedValueOnce({ ...info, file_id: 'f2' });
+    await s.loadFile(new File(['x'], 'x.csv'));
+    await s.loadFile(new File(['x'], 'x.csv'));
+    expect(s.recent).toHaveLength(1);
+    expect(s.recent[0].specimens[0].info.file_id).toBe('f2');
+  });
+});

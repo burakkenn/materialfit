@@ -1,5 +1,7 @@
 import * as api from './api';
 import type { AnalyzeResult, ErrorField, LoadInfo, Member, Mode, Req } from './api';
+import * as works from './works';
+import type { KV, Work } from './works';
 
 export const DEBOUNCE_MS = 250;
 export const MAX_FILES = 30;
@@ -74,8 +76,21 @@ export class AppState {
   view = $state(AVERAGE);
   /** Files left out of the last load because they could not be read. */
   skipped = $state<string | null>(null);
+  /** The user's name for this work; empty: none. */
+  title = $state('');
+  /** Recent works for the empty screen, newest first. */
+  recent = $state<Work[]>([]);
+  /** Shown once when the last work could not be reopened. */
+  notice = $state<string | null>(null);
   seq = 0;
+  private workId: string | null = null;
+  private kv: KV | null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(kv: KV | null = typeof window === 'undefined' ? null : window.localStorage) {
+    this.kv = kv;
+    this.recent = works.listWorks(kv);
+  }
 
   get multi(): boolean { return this.specimens.length > 1; }
   get isAverage(): boolean { return this.multi && this.view === AVERAGE; }
@@ -176,6 +191,7 @@ export class AppState {
           warn: r.notes.some((n) => n.kind === 'uyarı' && n.area === 'genel') };
       }
       this.error = null;
+      this.remember();
     } catch (e) {
       if (mine !== this.seq) return;
       this.error = toError(e); // previous result stays
@@ -287,6 +303,9 @@ export class AppState {
     this.skipped = null;
     this.members = [];
     this.view = AVERAGE;
+    this.notice = null;
+    this.workId = works.newId();
+    this.title = '';
     this.specimens = infos.length > 1 ? infos.map((info) => ({ info, own: ownInputs(info), included: true })) : [];
     this.file = infos[0];
     this.inputs = { ...defaultInputs(), ...ownInputs(infos[0]) };
@@ -295,7 +314,66 @@ export class AppState {
     return mineLoad === this.loadSeq;
   }
 
+  setTitle(t: string) {
+    this.title = t;
+    if (this.result) this.remember();
+  }
+
+  /** Writes the open work to the recent list (after every successful calculation). */
+  private remember() {
+    if (!this.file || !this.workId) return;
+    const i = this.inputs;
+    const specimens = this.multi
+      ? this.specimens.map(({ info, own, included }) => ({ info, own: { ...own }, included }))
+      : [{ info: this.file, included: true, own: {
+          mode: i.mode, x_col: i.x_col, y_col: i.y_col, A0: i.A0, L0: i.L0, range: i.range, x2_col: i.x2_col } }];
+    works.saveWork(this.kv, $state.snapshot({
+      id: this.workId, title: this.title.trim(), savedAt: Date.now(), specimens,
+      shared: { nu: i.nu, z_pct: i.z_pct, alpha: i.alpha }, view: this.view,
+    }) as Work);
+    this.recent = works.listWorks(this.kv);
+  }
+
+  /** Reopens a saved work; a work whose file the server no longer has is removed from the list. */
+  async open(id: string): Promise<void> {
+    const w = this.recent.find((r) => r.id === id) ?? works.listWorks(this.kv).find((r) => r.id === id);
+    if (!w) return;
+    this.clearTimer();
+    this.seq++;
+    this.loadSeq++;
+    this.notice = null;
+    this.result = null;
+    this.error = null;
+    this.skipped = null;
+    this.members = [];
+    this.workId = w.id;
+    this.title = w.title;
+    const multi = w.specimens.length > 1;
+    this.specimens = multi ? w.specimens.map((s) => ({ info: s.info, own: { ...s.own }, included: s.included })) : [];
+    this.view = multi && w.view >= 0 && w.view < w.specimens.length ? w.view : AVERAGE;
+    this.file = w.specimens[0].info;
+    this.inputs = { ...defaultInputs(), ...w.specimens[0].own, ...w.shared };
+    if (multi) this.syncInputs();
+    await this.runAnalyze();
+    if (this.workId === w.id && (this.error as ErrorField | null)?.field === 'file') {
+      works.dropWork(this.kv, w.id);
+      this.recent = works.listWorks(this.kv);
+      this.reset();
+      this.notice = `"${works.workLabel(w).title}" açılamadı: dosyası artık yok, tekrar yükle.`;
+    }
+  }
+
+  /** On page load: reopens the work that was open last. */
+  async restore(): Promise<void> {
+    const w = works.currentWork(this.kv);
+    if (w && !this.file) await this.open(w.id);
+  }
+
   reset() {
+    works.clearCurrent(this.kv);
+    this.workId = null;
+    this.title = '';
+    this.notice = null;
     this.clearTimer();
     this.seq++;
     this.loadSeq++;
