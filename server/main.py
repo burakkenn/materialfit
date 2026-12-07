@@ -104,7 +104,9 @@ def describe(df, name: str, is_sample: bool) -> dict:
         "guess_x2": x2,
         "mode_guess": guess_mode(cols, yi),
         "is_sample": is_sample,
-        "defaults": dict(SAMPLE_DEFAULTS) if is_sample else {"A0": None, "L0": None},
+        "defaults": dict(SAMPLE_DEFAULTS) if is_sample else {"A0": df.attrs.get("A0"), "L0": df.attrs.get("L0")},
+        # A0/L0 read from the file itself (shown as "dosyadan" next to the boxes)
+        "defaults_from_file": not is_sample and ("A0" in df.attrs or "L0" in df.attrs),
         "more": [],
     }
 
@@ -189,6 +191,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None) 
     app = FastAPI(title="MaterialFit")
     dist = Path(dist_dir) if dist_dir is not None else REPO / "web" / "dist"
     spath = Path(settings_path) if settings_path is not None else settings_mod.default_path()
+    store.configure(spath.parent / "files")
 
     @app.exception_handler(InputError)
     async def _input_error(_: Request, exc: InputError):
