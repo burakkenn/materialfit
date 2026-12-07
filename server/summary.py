@@ -1,0 +1,184 @@
+"""Result summary as an Excel workbook: "Özet" (results, settings, notes) and, for several specimens, "Numuneler"."""
+from __future__ import annotations
+
+import io
+import math
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
+
+HEAD_FILL = PatternFill("solid", fgColor="E7F5F2")
+SECTION_FILL = PatternFill("solid", fgColor="F1F3F5")
+BOLD = Font(bold=True)
+WARN = Font(color="C8741F")
+
+# key in analysis_json()["results"], label, unit, factor from the stored value, number format
+ROWS = [
+    ("E", "E", "GPa", 1e-3, "0.0"),
+    ("rp02", "Rp0.2", "MPa", 1, "0"),
+    ("upper_yield", "ReH (üst akma)", "MPa", 1, "0"),
+    ("lower_yield", "ReL (alt akma)", "MPa", 1, "0"),
+    ("uts", "UTS", "MPa", 1, "0"),
+    ("ag", "Uniform uzama", "%", 100, "0.0"),
+    ("af", "Kopma uzaması", "%", 100, "0.0"),
+    ("n", "Hollomon n", "–", 1, "0.000"),
+]
+OPTIONAL = {"upper_yield", "lower_yield"}  # only shown when the material has them
+
+
+@dataclass
+class Specimen:
+    """One line of the "Numuneler" sheet."""
+    name: str
+    included: bool
+    results: dict | None  # analysis_json()["results"]; None when it could not be calculated
+    e_range: tuple[float, float] | None = None
+    A0: float | None = None
+    error: str | None = None
+
+
+@dataclass
+class Summary:
+    title: str
+    files: list[str]
+    results: dict
+    settings: list[tuple[str, object]]
+    notes: list[str] = field(default_factory=list)
+    sd: dict | None = None  # sample sd per result key (several specimens)
+    e_range: tuple[float, float] | None = None
+    r2: float | None = None
+    specimens: list[Specimen] = field(default_factory=list)
+
+
+def _num(v, factor=1.0):
+    if v is None:
+        return None
+    v = float(v) * factor
+    return v if math.isfinite(v) else None
+
+
+def _fmt_range(r) -> str:
+    return "—" if not r else f"{r[0]:.0f} – {r[1]:.0f} MPa"
+
+
+def _decimals(fmt: str | None) -> int | None:
+    return None if not fmt else (len(fmt.split(".")[1]) if "." in fmt else 0)
+
+
+def _shown(v, fmt):
+    """A value that shows as zero is written as 0, so Excel never prints "-0,0"."""
+    d = _decimals(fmt)
+    if isinstance(v, float) and d is not None and round(v, d) == 0:
+        return 0.0
+    return v
+
+
+def _put(ws, row, values, *, font=None, fill=None, fmt=None):
+    for col, v in enumerate(values, start=1):
+        c = ws.cell(row=row, column=col, value=_shown(v, fmt))
+        if font:
+            c.font = font
+        if fill:
+            c.fill = fill
+        if fmt and isinstance(v, float):
+            c.number_format = fmt
+
+
+def _widths(ws, widths):
+    for i, w in enumerate(widths, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+
+
+def summary_xlsx(s: Summary, now: datetime | None = None) -> bytes:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Özet"
+    multi = len(s.specimens) > 1
+    r = 1
+    ws.cell(row=r, column=1, value=f"{s.title or 'MaterialFit'} — MaterialFit sonuç özeti").font = Font(bold=True, size=13)
+    for c in range(1, 5):
+        ws.cell(row=r, column=c).fill = HEAD_FILL
+    r += 1
+    _put(ws, r, ["Tarih", (now or datetime.now()).strftime("%d.%m.%Y %H:%M")]); r += 1
+    files = s.files[0] if len(s.files) == 1 else f"{len(s.files)} dosya: " + ", ".join(s.files)
+    if multi:
+        files += f" ({sum(p.included for p in s.specimens)} numune ortalamada)"
+    _put(ws, r, ["Dosyalar", files]); r += 2
+
+    _put(ws, r, ["Sonuç", "Ortalama" if multi else "Değer", "± sapma" if multi else "", "Birim"],
+         font=BOLD, fill=SECTION_FILL); r += 1
+    for key, label, unit, factor, fmt in ROWS:
+        v = _num(s.results.get(key), factor)
+        if key in OPTIONAL and v is None:
+            continue
+        sd = _num((s.sd or {}).get(key), factor) if multi else None
+        _put(ws, r, [label, v if v is not None else "—", sd if multi and sd is not None else ("—" if multi else None), unit],
+             fmt=fmt)
+        r += 1
+    if multi:
+        _put(ws, r, ["E aralığı / R² (E)", "her numunede ayrı: Numuneler sayfasında"]); r += 1
+    else:
+        _put(ws, r, ["E aralığı", _fmt_range(s.e_range)]); r += 1
+        _put(ws, r, ["R² (E)", _num(s.r2) if s.r2 is not None else "—"], fmt="0.0000"); r += 1
+    r += 1
+
+    _put(ws, r, ["Ayarlar"], font=BOLD, fill=SECTION_FILL)
+    for c in range(2, 5):
+        ws.cell(row=r, column=c).fill = SECTION_FILL
+    r += 1
+    for label, value in s.settings:
+        _put(ws, r, [label, value]); r += 1
+    r += 1
+
+    _put(ws, r, ["Uyarılar ve notlar"], font=BOLD, fill=SECTION_FILL)
+    for c in range(2, 5):
+        ws.cell(row=r, column=c).fill = SECTION_FILL
+    r += 1
+    for text in s.notes or ["—"]:
+        cell = ws.cell(row=r, column=1, value=text)
+        if s.notes:
+            cell.font = WARN
+        r += 1
+    _widths(ws, [24, 18, 12, 10])
+    for row in ws.iter_rows(min_col=2, max_col=3):
+        for c in row:
+            if isinstance(c.value, float):
+                c.alignment = Alignment(horizontal="right")
+
+    if multi:
+        _specimen_sheet(wb.create_sheet("Numuneler"), s.specimens)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def _specimen_sheet(ws, specimens: list[Specimen]):
+    with_a0 = any(p.A0 is not None for p in specimens)
+    head = ["Numune", "E (GPa)", "R² (E)", "E aralığı (MPa)", "Rp0.2 (MPa)", "UTS (MPa)",
+            "Uniform uzama (%)", "Kopma uzaması (%)", "Hollomon n"]
+    if with_a0:
+        head.append("A₀ (mm²)")
+    head.append("Ortalamada")
+    _put(ws, 1, head, font=BOLD, fill=SECTION_FILL)
+    for i, p in enumerate(specimens, start=2):
+        res = p.results or {}
+        row = [p.name,
+               _num(res.get("E"), 1e-3), _num(res.get("r2")),
+               "—" if not p.e_range else f"{p.e_range[0]:.0f} – {p.e_range[1]:.0f}",
+               _num(res.get("rp02")), _num(res.get("uts")),
+               _num(res.get("ag"), 100), _num(res.get("af"), 100), _num(res.get("n"))]
+        row = [("—" if v is None else v) for v in row]
+        if with_a0:
+            row.append("—" if p.A0 is None else float(p.A0))
+        row.append("hesaplanamadı" if p.error else ("evet" if p.included else "hayır"))
+        _put(ws, i, row)
+        for col, fmt in zip(range(2, 10), ["0.0", "0.0000", None, "0", "0", "0.0", "0.0", "0.000"]):
+            cell = ws.cell(row=i, column=col)
+            if fmt and isinstance(cell.value, float):
+                cell.value = _shown(cell.value, fmt)
+                cell.number_format = fmt
+    _widths(ws, [24, 10, 10, 16, 12, 11, 18, 18, 12, 11, 14][: len(head)])

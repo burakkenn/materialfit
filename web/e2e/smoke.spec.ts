@@ -35,6 +35,14 @@ test('smoke: sample → results → export → theme', async ({ page }) => {
   expect(name).toBe('ornek_celik_ansys.csv');
   expect(text.replace(/^\uFEFF/, '').split(/\r?\n/)[0]).toBe('Plastic Strain [-],Stress [MPa]');
 
+  await page.getByRole('button', { name: /Sonu\u00E7 \u00F6zetini kaydet/ }).click();
+  const summary = await page.waitForFunction(
+    () => ((window as unknown as { __saved?: { name: string } }).__saved?.name.endsWith('.xlsx') ? true : null));
+  expect(await summary.jsonValue()).toBe(true);
+  const xlsx = await page.evaluate(() => (window as unknown as { __saved: { name: string; text: string } }).__saved);
+  expect(xlsx.name).toBe('ornek_celik_ozet.xlsx');
+  expect(xlsx.text.startsWith('PK')).toBe(true); // an xlsx file is a zip archive
+
   await page.getByRole('button', { name: 'Koyu temaya geç' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByLabel('Çalışma adı').fill('Deneme çeliği');

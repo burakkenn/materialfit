@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { csvName, saveBlob } from './save';
+import { csvName, saveBlob, summaryName } from './save';
 
 describe('csvName', () => {
   it('uses the loaded file name', () => {
@@ -26,6 +26,14 @@ describe('csvName', () => {
   });
 });
 
+describe('summaryName', () => {
+  it('follows the CSV rule with its own ending', () => {
+    expect(summaryName('Tensile_B_01.lis')).toBe('Tensile_B_01_ozet.xlsx');
+    expect(summaryName('Zx2.csv', 3)).toBe('Zx2_ortalama_3_numune_ozet.xlsx');
+    expect(summaryName('x.csv', 5, 'PP numuneleri')).toBe('PP_numuneleri_ozet.xlsx');
+  });
+});
+
 describe('saveBlob', () => {
   const blob = new Blob(['a,b']);
 
@@ -34,6 +42,7 @@ describe('saveBlob', () => {
     const picker = vi.fn().mockResolvedValue({ createWritable: async () => ({ write, close }) });
     expect(await saveBlob(blob, 'x_ansys.csv', { picker })).toBe('saved');
     expect(picker.mock.calls[0][0].suggestedName).toBe('x_ansys.csv');
+    expect(picker.mock.calls[0][0].types[0].description).toBe('CSV dosyası');
     expect(write).toHaveBeenCalledWith(blob);
     expect(close).toHaveBeenCalled();
   });
@@ -47,5 +56,12 @@ describe('saveBlob', () => {
     const download = vi.fn();
     expect(await saveBlob(blob, 'x.csv', { picker: undefined, download })).toBe('downloaded');
     expect(download).toHaveBeenCalledWith(blob, 'x.csv');
+  });
+
+  it('an Excel name gets the Excel file type', async () => {
+    const picker = vi.fn().mockResolvedValue({ createWritable: async () => ({ write: vi.fn(), close: vi.fn() }) });
+    await saveBlob(blob, 'x_ozet.xlsx', { picker });
+    expect(picker.mock.calls[0][0].types[0].accept).toHaveProperty(
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ['.xlsx']);
   });
 });
