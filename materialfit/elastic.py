@@ -12,8 +12,9 @@ E_MIN, E_MAX = 40_000.0, 450_000.0  # MPa — outside this E is suspicious
 # stretches the machine and grips. The plastic part is still usable once the right E is given.
 LOW_E = ("E çok düşük çıktı ({E:.0f} GPa). Uzama büyük ihtimalle makinenin kendi hareketinden ölçülmüş; "
          "makine ve çeneler de esnediği için eğim düşük görünür. Malzemenin E'sini biliyorsan "
-         "(el kitabı, ekstensometreli bir deney ya da modal test) üstteki 'E sabit' kutusuna yaz: "
-         "Rp0.2 ve ANSYS tablosu buna göre düzelir. Metal değilse (ör. polimer) bu uyarıyı geçebilirsin.")
+         "(el kitabı, ekstensometreli bir deney ya da modal test) üstteki 'E sabit' kutusuna yaz: makinenin "
+         "esnemesi uzamadan çıkarılır, Rp0.2 ve ANSYS tablosu buna göre düzelir. Uzamalar yine de "
+         "ekstensometre kadar kesin olmaz. Metal değilse (ör. polimer) bu uyarıyı geçebilirsin.")
 
 
 @dataclass
