@@ -32,13 +32,22 @@
   const pm = (key: string, text: string, fmt: (v: number | null) => string) =>
     sd && sd[key] !== null && sd[key] !== undefined ? `${text} ± ${fmt(sd[key])}` : text;
 
-  type Row = { key: string; label: string; value: string; unit: string; tag?: string };
+  /** One specimen: ± from shifting the E window (shown small, after the value). */
+  const unc = (v: number | null | undefined, fmt: (v: number | null) => string) =>
+    !sd && v !== null && v !== undefined ? fmt(v) : undefined;
+  /** E this uncertain (share of E) gets a hint to type E in. */
+  const E_WARN = 0.03;
+  const eWarn = $derived(r && !sd && r.E_unc != null && r.E != null && r.E > 0 && r.E_unc / r.E > E_WARN
+    ? Math.round((r.E_unc / r.E) * 100) : null);
+
+  type Row = { key: string; label: string; value: string; unit: string; tag?: string; pm?: string };
   const rows = $derived.by<Row[]>(() => {
     const x = r;
     const out: Row[] = [
       { key: 'E', label: 'E', value: x ? (x.E_fixed ? gpa(x.E) : pm('E', gpa(x.E), gpa)) : '', unit: 'GPa',
-        tag: x?.E_fixed ? 'sabit' : undefined },
-      { key: 'rp02', label: 'Rp0.2', value: x ? (res?.brittle ? '—' : pm('rp02', mpa(x.rp02), mpa)) : '', unit: 'MPa' },
+        tag: x?.E_fixed ? 'sabit' : undefined, pm: unc(x?.E_unc, (v) => num(v === null ? null : v / 1000, v !== null && v < 1000 ? 2 : 1)) },
+      { key: 'rp02', label: 'Rp0.2', value: x ? (res?.brittle ? '—' : pm('rp02', mpa(x.rp02), mpa)) : '', unit: 'MPa',
+        pm: res?.brittle ? undefined : unc(x?.rp02_unc, (v) => num(v, v !== null && v >= 0.05 && v < 10 ? 1 : 0)) },
       { key: 'uts', label: 'UTS', value: x ? pm('uts', mpa(x.uts), mpa) : '', unit: 'MPa' },
       { key: 'ag', label: 'Uniform uzama', value: x ? pm('ag', pct(x.ag), pct) : '', unit: '%' },
       { key: 'af', label: 'Kopma uzaması', value: x ? pm('af', pct(x.af), pct) : '', unit: '%' },
@@ -79,7 +88,7 @@
       <div class="row" class:flash={flash.has(row.key)}>
         <span class="label">{row.label}{#if row.tag}<span class="tag">{row.tag}</span>{/if}</span>
         {#if r}
-          <span class="val mono">{row.value}{#if row.unit}<small>{row.unit}</small>{/if}</span>
+          <span class="val mono">{row.value}{#if row.pm}<span class="pm"> ± {row.pm}</span>{/if}{#if row.unit}<small>{row.unit}</small>{/if}</span>
         {:else}
           <span class="skel" aria-hidden="true"></span>
         {/if}
@@ -87,6 +96,9 @@
     {/key}
   {/each}
   <p class="r2 mono">{r?.E_fixed ? 'E elle girildi (ölçülmedi)' : sd ? '± numuneler arası sapma' : r && r.r2 !== null ? `R² (E) = ${num(r.r2, 4)}` : ' '}</p>
+  {#if eWarn !== null}
+    <p class="warn">⚠ E belirsiz (%{eWarn}): eğrinin başı düz değil. E'yi biliyorsan "E sabit" kutusuna yaz.</p>
+  {/if}
   <button class="save" disabled={!res} onclick={saveSummary}
     title="Sonuçlar, ayarlar, E aralığı, R², uyarılar ve her numune tek Excel dosyasında">
     <Icon name="download" size={16} /> Sonuç özetini kaydet (Excel)
@@ -101,6 +113,8 @@
   .label { color: var(--muted); }
   .val { font-size: 16px; font-weight: 600; }
   .val small { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
+  .pm { margin-left: 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
+  .warn { margin: 6px 0 0; font-size: 12px; line-height: 1.4; color: var(--series-2); }
   .skel { width: 72px; height: 12px; border-radius: 6px; background: var(--field); }
   .r2 { margin: 6px 0 0; min-height: 18px; white-space: pre; font-size: 12px; color: var(--muted); }
   .tag { margin-left: 8px; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 600;
