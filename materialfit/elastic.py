@@ -8,6 +8,12 @@ import numpy as np
 from materialfit.notes import InputError, Note
 
 E_MIN, E_MAX = 40_000.0, 450_000.0  # MPa — outside this E is suspicious
+# Too-low E almost always means the strain came from the machine's own travel (crosshead), which also
+# stretches the machine and grips. The plastic part is still usable once the right E is given.
+LOW_E = ("E çok düşük çıktı ({E:.0f} GPa). Uzama büyük ihtimalle makinenin kendi hareketinden ölçülmüş; "
+         "makine ve çeneler de esnediği için eğim düşük görünür. Malzemenin E'sini biliyorsan "
+         "(el kitabı, ekstensometreli bir deney ya da modal test) üstteki 'E sabit' kutusuna yaz: "
+         "Rp0.2 ve ANSYS tablosu buna göre düzelir. Metal değilse (ör. polimer) bu uyarıyı geçebilirsin.")
 
 
 @dataclass
@@ -156,7 +162,9 @@ def fit_modulus(strain, stress, stress_range) -> ElasticResult:
         raise InputError("Seçilen aralıkta yeterli veri noktası yok.", "range")
     E, icpt, r2 = _linfit(s[m], t[m])
     warnings = []
-    if not (E_MIN <= E <= E_MAX):
+    if E < E_MIN:
+        warnings.append(Note(LOW_E.format(E=E / 1000)))
+    elif E > E_MAX:
         warnings.append(Note(f"E beklenmedik ({E / 1000:.0f} GPa). "
                              "Makine esnekliği veya yanlış aralık olabilir."))
     return ElasticResult(E=E, intercept=icpt, r2=r2,
