@@ -18,13 +18,15 @@ Masaüstündeki **MaterialFit** kısayoluna çift tıkla. Kendi penceresinde aç
    - Türkçe Excel çıktısı (`;` ayraç, virgüllü ondalık) okunur. Kopma sonrası veri otomatik kesilir.
    - *Aynı malzemenin birkaç deneyi*: dosyaları birlikte bırak (en fazla 30). Ana ekranda ortalama ± sapma ve eğrinin etrafında sapma bandı çıkar; **Numune ekle** ile sonradan deney eklenir; **Numuneler** tuşu tek tek inceletir, tiki kaldırılan ortalamaya girmez. ANSYS'e ekranda görünen gider.
 2. **Elastik bölgeyi kontrol et** — E otomatik bulunur; kırmızı doğru eğrinin düz kısmına oturmuyorsa kaydırıcıyla aralığı düzelt.
+   - **E sabit:** malzemenin E'sini biliyorsan (el kitabı, ekstensometreli deney, modal test) üstteki kutuya yaz; Rp0.2 ve ANSYS tablosu bu E ile hesaplanır. Ölçülen E girilenin yarısından azsa (sadece makine uzaması olan dosyalar) makinenin kendi esnemesi uzamadan çıkarılır (makine esnekliği düzeltmesi).
 3. **Sonuçlar ve modeller** — E, Rp0.2, UTS, uniform ve kopma uzaması, belirgin akma varsa üst/alt akma; Hollomon ve Ludwik parametreleri, R².
-   - **UTS sonrası (tahmin):** boyun vermeden sonrası makine verisinde yok. Eğri Swift (artmaya devam eder) ile Voce (doyar) karışımıyla uzatılır: α·Swift + (1−α)·Voce. Labdan kesit daralması **Z%** gelirse kopma noktası (Bridgman düzeltmesi, boyun şekli Le Roy bağıntısı) hesaplanır ve α buna göre otomatik bulunur; yoksa α = 0.5 ve kaydırıcıyla değiştirilebilir.
+   - **UTS sonrası (tahmin):** boyun vermeden sonrası makine verisinde yok. Eğri Swift (artmaya devam eder) ile Voce (doyar) karışımıyla uzatılır: α·Swift + (1−α)·Voce. Labdan kesit daralması **Z%** gelirse kopma noktası (Bridgman düzeltmesi, boyun şekli Le Roy bağıntısı; yuvarlak numune için geliştirildi, yassı numunede yaklaşık) hesaplanır ve α buna göre otomatik bulunur; yoksa α = 0.5 ve kaydırıcıyla değiştirilebilir.
 4. **ANSYS'e aktar** — Tablo plastik gerinim 1.0'a kadar uzanır ("tahmin" satırları UTS sonrası). Workbench CSV'yi indir; Engineering Data → Plasticity → Multilinear Isotropic Hardening tablosuna yapıştır. APDL komutları da var.
 
 ## Doğrulama durumu
-- 167 otomatik test (pytest 128, vitest 37, Playwright e2e 2); değerleri bilinen sentetik eğrilerle (E = 200 GPa, Ludwik σ₀ = 300, K = 600, n = 0.4), gürültü ve çene boşluğu (toe) dahil. Araç bu değerleri %1–5 içinde geri buluyor.
+- 300'ü aşkın otomatik test (pytest, vitest, Playwright/Edge); GitHub'a her gönderimde kendiliğinden çalışır. Değerleri bilinen sentetik eğrilerle (E = 200 GPa, Ludwik σ₀ = 300, K = 600, n = 0.4), gürültü ve çene boşluğu (toe) dahil. Araç bu değerleri %1–5 içinde geri buluyor.
 - Belirgin akmalı (Lüders) çeliklerde ANSYS tablosu alt akmadan başlar, plato düz tutulur.
+- 5 açık veri setindeki gerçek makine dosyalarıyla (S355, bakır, Eurofer, polimer, döngülü bakır) denendi: E ortanca hata %0,6, Rp0.2 %0,2, Rm %0,04; bkz. `validation/robust/README.md`. E'si eğrinin başında bükülen bakırda lab E'si girilince Rp0.2 raporla tutar (334/334, 351/352).
 - Gerçek açık veriyle (Al 6061-T651, QP1000 çelik) denendi, sonuçlar el kitabı değerleriyle tutarlı: bkz. `validation/README.md`.
 - UTS sonrası kısım bir tahmindir; ters FE (ANSYS ile deneyi tekrar üretme) ileride SimLink ile yapılacak.
 

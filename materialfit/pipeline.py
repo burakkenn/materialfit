@@ -1,7 +1,7 @@
 """One-call analysis: engineering curve -> all results. Used by the app and later by SimLink."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import pandas as pd
@@ -50,6 +50,9 @@ class Analysis:
 
 
 MIN_POINTS = 20
+# Measured E below this share of the typed-in E is taken as machine stretch (corrected); above it, as a
+# curve that bends from the start (not corrected). S355 crosshead: 7 vs 199 GPa; Cu extensometer: 86 vs 104.
+COMPLIANCE_RATIO = 0.5
 E_FIXED_MIN, E_FIXED_MAX = 1_000.0, 1_000_000.0  # MPa: 1 GPa (soft polymers) to 1000 GPa (diamond-like)
 
 
@@ -97,6 +100,9 @@ def _extrapolate(eng_f, eps_u, ep, sp, fe, fs, reduction_area, alpha, warnings):
         a, source = float(min(max(alpha, 0.0), 1.0)), "kullanıcı"
     else:
         a, source = 0.5, "varsayılan"
+    if source == "Z":
+        warnings.append(Note("Kopma noktası Z%'den Bridgman düzeltmesiyle bulundu. Bu düzeltme yuvarlak "
+                             "numune için geliştirildi; yassı numunede sonuç yaklaşıktır.", "bilgi", area="uzatma"))
     if source != "Z":
         kind = "ortalaması" if source == "varsayılan" else "karışımı"
         warnings.append(Note(f"UTS sonrası kısım tahmin (Swift–Voce {kind}, α = {a:.2f}). Labdan kesit "
@@ -150,9 +156,19 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
     if E_fixed is not None:
         E_measured = el.E
         gap = (E_measured - E_fixed) / E_fixed * 100
-        el = fixed_modulus(s, t, E_fixed, stress_range, note=(
-            f"E = {E_fixed / 1000:.1f} GPa elle girildi; Rp0.2 ve ANSYS tablosu bu E ile hesaplandı. "
-            f"Veriden ölçülen E {E_measured / 1000:.1f} GPa (fark %{gap:+.0f})."), note_area="E_sabit")
+        note = (f"E = {E_fixed / 1000:.1f} GPa elle girildi; Rp0.2 ve ANSYS tablosu bu E ile hesaplandı. "
+                f"Veriden ölçülen E {E_measured / 1000:.1f} GPa (fark %{gap:+.0f}).")
+        if 0 < E_measured < COMPLIANCE_RATIO * E_fixed:
+            # Far too soft: the strain holds the machine's own stretch (crosshead data). That part
+            # grows with the load, so it is taken out: strain − σ·(1/E_measured − 1/E_fixed).
+            # A curve that is only bent at the start (E a bit low) must NOT get this: it would
+            # move every plastic point and overstate Rp0.2.
+            curve = replace(curve, strain=s - t * (1 / E_measured - 1 / E_fixed))
+            s = curve.strain
+            note += (" Ölçülen E girilenin yarısından az olduğu için uzamanın içinde makinenin ve çenelerin "
+                     "kendi esnemesi var sayıldı ve bu esneme uzamadan çıkarıldı (makine esnekliği "
+                     "düzeltmesi); grafikteki eğri de düzeltilmiş hâli.")
+        el = fixed_modulus(s, t, E_fixed, stress_range, note=note, note_area="E_sabit")
     props = tensile_props(s, t, el)
     unit_notes = []
     if curve.strain_guess == "oran" and el.E < 5_000 and 10_000 <= 100 * el.E <= 500_000:
