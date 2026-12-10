@@ -46,9 +46,17 @@ class Analysis:
     nu: float
     warnings: list[Note]
     extrap: Extrapolation | None = None
+    E_measured: float | None = None  # only when E was fixed: the slope the data itself gives
 
 
 MIN_POINTS = 20
+E_FIXED_MIN, E_FIXED_MAX = 1_000.0, 1_000_000.0  # MPa: 1 GPa (soft polymers) to 1000 GPa (diamond-like)
+
+
+def check_E_fixed(E_fixed: float | None) -> None:
+    if E_fixed is not None and not E_FIXED_MIN <= E_fixed <= E_FIXED_MAX:
+        raise InputError(f"Sabit E {E_FIXED_MIN / 1000:.0f} ile {E_FIXED_MAX / 1000:.0f} GPa arasında olmalı "
+                         "(boş bırakırsan ölçülür).", "E_fixed")
 
 
 def check_points(curve: CurveData) -> None:
@@ -123,16 +131,28 @@ def harden(ep, sp, luders: bool, eng_f: float, eps_u: float, reduction_area, alp
 
 def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
             nu: float = 0.3, reduction_area: float | None = None,
-            alpha: float | None = None) -> Analysis:
-    """reduction_area: Z as a fraction (0..1); alpha: user blend weight, ignored if Z is valid."""
+            alpha: float | None = None, E_fixed: float | None = None) -> Analysis:
+    """reduction_area: Z as a fraction (0..1); alpha: user blend weight, ignored if Z is valid.
+
+    E_fixed (MPa): E typed in by the user; it replaces the measured slope everywhere
+    (Rp0.2, plastic strain, ANSYS table). The measured E is kept in `E_measured` for comparison.
+    """
     if not 0.0 <= nu < 0.5:
         raise InputError("Poisson oranı 0 ile 0.5 arasında olmalı (0.5 dahil değil).", "nu")
+    check_E_fixed(E_fixed)
     s, t = curve.strain, curve.stress
     check_points(curve)
     if stress_range is None and curve.unload_E:
         el = fixed_modulus(s, t, curve.unload_E)
     else:
         el = fit_modulus(s, t, stress_range if stress_range is not None else auto_elastic_range(s, t))
+    E_measured = None
+    if E_fixed is not None:
+        E_measured = el.E
+        gap = (E_measured - E_fixed) / E_fixed * 100
+        el = fixed_modulus(s, t, E_fixed, stress_range, note=(
+            f"E = {E_fixed / 1000:.1f} GPa elle girildi; Rp0.2 ve ANSYS tablosu bu E ile hesaplandı. "
+            f"Veriden ölçülen E {E_measured / 1000:.1f} GPa (fark %{gap:+.0f})."), note_area="E_sabit")
     props = tensile_props(s, t, el)
     unit_notes = []
     if curve.strain_guess == "oran" and el.E < 5_000 and 10_000 <= 100 * el.E <= 500_000:
@@ -149,7 +169,7 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
         return Analysis(curve=curve, elastic=el, yld=None, props=props, true_strain=ts,
                         true_stress=tt, eps_p=np.array([]), sigma_p=np.array([]), hollomon=None,
                         ludwik=None, table=pd.DataFrame(columns=COLS + ["Kaynak"]), nu=nu,
-                        warnings=warnings, extrap=None)
+                        warnings=warnings, extrap=None, E_measured=E_measured)
     luders = None
     if yld.upper_yield is not None and yld.luders_end_strain is not None:
         luders = (yld.lower_yield, yld.luders_end_strain - eps0)
@@ -161,4 +181,4 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
     return Analysis(curve=curve, elastic=el, yld=yld, props=props,
                     true_strain=ts, true_stress=tt, eps_p=ep, sigma_p=sp,
                     hollomon=hollomon, ludwik=ludwik, table=table, nu=nu,
-                    warnings=warnings, extrap=ext)
+                    warnings=warnings, extrap=ext, E_measured=E_measured)

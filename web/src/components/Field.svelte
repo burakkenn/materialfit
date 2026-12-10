@@ -1,11 +1,13 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  let { label, error = null, hint = null, wide = false, mid = false, children }: {
+  let { label, error = null, hint = null, quiet = false, wide = false, mid = false, children }: {
     label: string;
     error?: string | null;
     /** Quiet note under the box, shown when there is no error. */
     hint?: string | null;
+    /** The hint is plain help text (grey), not a confirmation (green). */
+    quiet?: boolean;
     wide?: boolean;
     mid?: boolean;
     children: Snippet;
@@ -15,7 +17,7 @@
 <label class="field" class:wide class:mid class:bad={!!error}>
   <span class="label">{label}</span>
   {@render children()}
-  {#if !error && hint}<span class="hint">{hint}</span>
+  {#if !error && hint}<span class="hint" class:quiet>{hint}</span>
   {:else}<span class="err" role={error ? 'alert' : undefined}>{error ?? ''}</span>{/if}
 </label>
 
@@ -28,5 +30,6 @@
   .bad :global(input), .bad :global(select) { border-color: var(--series-2); }
   /* fixed height so an error message never moves the layout */
   .hint { min-height: 15px; font-size: 11px; line-height: 15px; color: var(--accent-ink); font-weight: 600; }
+  .hint.quiet { color: var(--muted); font-weight: 400; }
   .err { min-height: 15px; font-size: 11px; line-height: 15px; color: var(--series-2); }
 </style>

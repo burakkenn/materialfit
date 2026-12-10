@@ -106,6 +106,11 @@
       <input class="mono" type="number" min="0" max="0.49" step="0.01" disabled={off} value={app.inputs.nu}
         oninput={(e) => { const v = parseNum(e.currentTarget.value); if (v !== null && v !== undefined) app.setInput('nu', v); }} />
     </Field>
+    <Field label="E sabit (GPa)" mid error={errFor('E_fixed')}
+      hint={app.inputs.E_fixed === null ? 'boş: otomatik bulunur' : 'Rp0.2 bu E ile bulunur'} quiet>
+      <NumberBox placeholder="otomatik" disabled={off} value={app.inputs.E_fixed}
+        onchange={(v) => app.setInput('E_fixed', v)} />
+    </Field>
     <Field label="Z (%)" error={errFor('Z')}>
       <NumberBox placeholder="yok" disabled={off} value={app.inputs.z_pct} onchange={(v) => app.setInput('z_pct', v)} />
     </Field>

@@ -378,3 +378,18 @@ describe('recent works', () => {
     expect(s.recent[0].specimens[0].info.file_id).toBe('f2');
   });
 });
+
+describe('fixed E', () => {
+  it('is typed in GPa and sent in MPa; empty means measured', () => {
+    const s = loaded();
+    expect((s.request() as api.AnalyzeReq).E_fixed).toBeNull();
+    s.setInput('E_fixed', 104);
+    expect((s.request() as api.AnalyzeReq).E_fixed).toBe(104000);
+  });
+  it('fixing E drops a hand-picked E range', () => {
+    const s = loaded();
+    s.setInput('range', [40, 150]);
+    s.setInput('E_fixed', 110);
+    expect(s.inputs.range).toBeNull();
+  });
+});

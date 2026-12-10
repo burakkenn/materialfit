@@ -18,7 +18,7 @@ from materialfit.elastic import auto_elastic_range, fixed_modulus
 from materialfit.io import (guess_columns, guess_continuation, guess_mode, load_table, load_tables,
                            to_engineering)
 from materialfit.notes import InputError, Note
-from materialfit.pipeline import analyze, check_points
+from materialfit.pipeline import analyze, check_E_fixed, check_points
 
 from . import settings as settings_mod
 from . import store
@@ -47,6 +47,7 @@ class AnalyzeIn(BaseModel):
     alpha: float | None = None
     range: tuple[float, float] | None = None
     x2_col: str | None = None
+    E_fixed: float | None = None  # MPa; typed in by the user, replaces the measured E
 
 
 class SpecimenIn(BaseModel):
@@ -63,6 +64,7 @@ class SpecimenIn(BaseModel):
 
 class AverageIn(BaseModel):
     specimens: list[SpecimenIn]
+    E_fixed: float | None = None  # MPa; the same for every specimen
     nu: float = 0.3
     z_pct: float | None = None
     alpha: float | None = None
@@ -87,12 +89,19 @@ def _settings(mode, x_col, y_col, x2_col, A0, L0, body, manual_range) -> list[tu
     if mode == "force_extension":
         rows += [("A₀ (mm²)", "—" if A0 is None else A0), ("L₀ (mm)", "—" if L0 is None else L0)]
     rows.append(("ν", body.nu))
+    if body.E_fixed is not None:
+        rows.append(("E sabit (GPa, elle girildi)", body.E_fixed / 1000))
     if body.z_pct:
         rows.append(("Z (%)", body.z_pct))
     if body.alpha is not None:
         rows.append(("α (Swift payı)", body.alpha))
-    rows.append(("E aralığı seçimi", manual_range))
+    rows.append(("E aralığı seçimi", "kullanılmadı (E sabit)" if body.E_fixed is not None else manual_range))
     return rows
+
+
+def _measured(data: dict) -> list[tuple[str, object]]:
+    m = data["results"].get("E_measured")
+    return [] if m is None else [("Veriden ölçülen E (GPa)", round(m / 1000, 1))]
 
 
 def _notes(data: dict) -> list[str]:
@@ -105,7 +114,7 @@ def single_summary(body: SummaryIn) -> Summary:
     return Summary(
         title=body.title.strip(), files=[store.get(body.file_id).name], results=data["results"],
         settings=_settings(body.mode, body.x_col, body.y_col, body.x2_col, body.A0, body.L0, body,
-                           "elle" if body.range else "otomatik"),
+                           "elle" if body.range else "otomatik") + _measured(data),
         notes=_notes(data), e_range=tuple(a.elastic.stress_range), r2=a.elastic.r2)
 
 
@@ -119,7 +128,7 @@ def average_summary(body: AverageSummaryIn) -> Summary:
         if m["error"]:
             specimens.append(SummarySpecimen(name, s.included, None, error=m["error"]))
             continue
-        a = analyze_specimen(s.file_id, s.mode, s.x_col, s.y_col, s.A0, s.L0, s.range, s.x2_col)
+        a = analyze_specimen(s.file_id, s.mode, s.x_col, s.y_col, s.A0, s.L0, s.range, s.x2_col, body.E_fixed)
         specimens.append(SummarySpecimen(
             name, s.included, analysis_json(a, a.elastic.stress_range)["results"],
             e_range=tuple(a.elastic.stress_range), A0=s.A0 if s.mode == "force_extension" else None))
@@ -132,7 +141,7 @@ def average_summary(body: AverageSummaryIn) -> Summary:
                            first.y_col if same("y_col") else "numuneye göre", first.x2_col if same("x2_col") else None,
                            first.A0 if same("A0") else "numuneye göre (Numuneler sayfası)",
                            first.L0 if same("L0") else "numuneye göre", body,
-                           "otomatik" if not manual else f"{manual} numunede elle"),
+                           "otomatik" if not manual else f"{manual} numunede elle") + _measured(data),
         notes=_notes(data), specimens=specimens)
 
 
@@ -146,11 +155,17 @@ class SpaStaticFiles(StaticFiles):
 
     async def get_response(self, path, scope):
         try:
-            return await super().get_response(path, scope)
+            res = await super().get_response(path, scope)
         except StarletteHTTPException as exc:
             if exc.status_code == 404 and not path.startswith("api/"):
-                return await super().get_response("index.html", scope)
-            raise
+                res = await super().get_response("index.html", scope)
+            else:
+                raise
+        if not path.startswith("assets/"):
+            # the page itself is always checked again, so an update shows up on the next reload;
+            # files under assets/ carry a content hash in their name and may be cached
+            res.headers["Cache-Control"] = "no-cache"
+        return res
 
 
 def error_response(status: int, message: str, field: str) -> JSONResponse:
@@ -206,9 +221,10 @@ def _run_analysis(body: AnalyzeIn):
     curve = to_engineering(entry.df, body.mode, body.x_col, body.y_col, A0=body.A0, L0=body.L0,
                            x2_col=body.x2_col)
     check_points(curve)
-    a = analyze(curve, stress_range=body.range, nu=body.nu, reduction_area=z_fraction(body), alpha=body.alpha)
+    a = analyze(curve, stress_range=body.range, nu=body.nu, reduction_area=z_fraction(body), alpha=body.alpha,
+                E_fixed=body.E_fixed)
     # the range the automatic analysis would use (with unloading loops: where the E line sits)
-    auto = a.elastic.stress_range if body.range is None else (
+    auto = a.elastic.stress_range if body.range is None or body.E_fixed is not None else (
         fixed_modulus(curve.strain, curve.stress, curve.unload_E).stress_range if curve.unload_E
         else auto_elastic_range(curve.strain, curve.stress))
     return a, auto
@@ -219,19 +235,21 @@ def z_fraction(body) -> float | None:
 
 
 @lru_cache(maxsize=128)
-def analyze_specimen(file_id, mode, x_col, y_col, A0, L0, stress_range, x2_col=None):
+def analyze_specimen(file_id, mode, x_col, y_col, A0, L0, stress_range, x2_col=None, E_fixed=None):
     """Cached: ν, Z and α only affect the average, so changing them must not redo every specimen."""
     curve = to_engineering(store.get(file_id).df, mode, x_col, y_col, A0=A0, L0=L0, x2_col=x2_col)
-    return analyze(curve, stress_range=stress_range)
+    return analyze(curve, stress_range=stress_range, E_fixed=E_fixed)
 
 
 def run_average(body: AverageIn):
     """(average, included analyses, one summary per specimen). Unusable specimens are skipped and noted."""
+    check_E_fixed(body.E_fixed)  # the same for every specimen: an input error, not a bad specimen
     members, included, names, notes, first_error = [], [], [], [], None
     for s in body.specimens:
         try:
             try:
-                a = analyze_specimen(s.file_id, s.mode, s.x_col, s.y_col, s.A0, s.L0, s.range, s.x2_col)
+                a = analyze_specimen(s.file_id, s.mode, s.x_col, s.y_col, s.A0, s.L0, s.range, s.x2_col,
+                                     body.E_fixed)
             except InputError:
                 raise
             except Exception as exc:  # noqa: BLE001 — one bad specimen must not stop the average

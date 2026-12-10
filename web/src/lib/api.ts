@@ -46,6 +46,8 @@ export interface AnalyzeReq {
   alpha: number | null;
   range: [number, number] | null;
   x2_col: string | null;
+  /** MPa; null: E is measured from the data. */
+  E_fixed: number | null;
 }
 
 export interface SpecimenReq {
@@ -63,6 +65,7 @@ export interface SpecimenReq {
 /** Same field names as the server's AverageIn model. */
 export interface AverageReq {
   specimens: SpecimenReq[];
+  E_fixed: number | null;
   nu: number;
   z_pct: number | null;
   alpha: number | null;
@@ -90,6 +93,8 @@ export interface AnalyzeResult {
     E: number | null; r2: number | null; rp02: number | null; uts: number | null;
     ag: number | null; af: number | null; n: number | null;
     upper_yield: number | null; lower_yield: number | null;
+    /** E was typed in by the user; E_measured is the slope the data itself gives. */
+    E_fixed?: boolean; E_measured?: number | null;
   };
   brittle: boolean;
   auto_range: [number, number];

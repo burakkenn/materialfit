@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Literal
 
 Kind = Literal["bilgi", "uyarı"]
-Area = Literal["genel", "uzatma"]
+Area = Literal["genel", "uzatma", "E_sabit"]  # E_sabit: the screen shows it in its own card
 Field = Literal["file", "columns", "A0", "L0", "nu", "Z", "range"]
 
 

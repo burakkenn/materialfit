@@ -18,9 +18,11 @@ export interface Inputs {
   range: [number, number] | null;
   /** Continues the curve when the extensometer (x_col) stops mid-test; null: none. */
   x2_col: string | null;
+  /** E typed in by the user, in GPa (shared by all specimens); null: measured from the data. */
+  E_fixed: number | null;
 }
 
-/** Inputs that belong to one specimen; nu, z_pct and alpha are shared by all of them. */
+/** Inputs that belong to one specimen; nu, z_pct, alpha and E_fixed are shared by all of them. */
 type OwnInputs = Pick<Inputs, 'mode' | 'x_col' | 'y_col' | 'A0' | 'L0' | 'range' | 'x2_col'>;
 
 export interface Specimen {
@@ -34,12 +36,14 @@ export const AVERAGE = -1;
 
 type InputKey = keyof Inputs;
 /** Changing these makes the old E range meaningless, so it returns to auto. */
-const RANGE_RESET: InputKey[] = ['mode', 'x_col', 'y_col', 'A0', 'L0', 'x2_col'];
+const RANGE_RESET: InputKey[] = ['mode', 'x_col', 'y_col', 'A0', 'L0', 'x2_col', 'E_fixed'];
 
 const defaultInputs = (): Inputs => ({
   mode: 'stress_strain', x_col: '', y_col: '', A0: null, L0: null,
-  nu: 0.3, z_pct: null, alpha: null, range: null, x2_col: null,
+  nu: 0.3, z_pct: null, alpha: null, range: null, x2_col: null, E_fixed: null,
 });
+
+const mpaOf = (gpa: number | null) => (gpa === null ? null : gpa * 1000);
 
 function ownInputs(info: LoadInfo): OwnInputs {
   const [xi, yi] = info.guess;
@@ -106,7 +110,7 @@ export class AppState {
           L0: own.mode === 'force_extension' ? own.L0 : null,
           range: own.range ? [...own.range] : null, included, x2_col: own.x2_col,
         })),
-        nu: i.nu, z_pct: i.z_pct, alpha: i.alpha,
+        nu: i.nu, z_pct: i.z_pct, alpha: i.alpha, E_fixed: mpaOf(i.E_fixed),
       };
     }
     return {
@@ -115,6 +119,7 @@ export class AppState {
       A0: i.mode === 'force_extension' ? i.A0 : null,
       L0: i.mode === 'force_extension' ? i.L0 : null,
       nu: i.nu, z_pct: i.z_pct, alpha: i.alpha, range: i.range ? [...i.range] : null, x2_col: i.x2_col,
+      E_fixed: mpaOf(i.E_fixed),
     };
   }
 
@@ -329,7 +334,7 @@ export class AppState {
           mode: i.mode, x_col: i.x_col, y_col: i.y_col, A0: i.A0, L0: i.L0, range: i.range, x2_col: i.x2_col } }];
     works.saveWork(this.kv, $state.snapshot({
       id: this.workId, title: this.title.trim(), savedAt: Date.now(), specimens,
-      shared: { nu: i.nu, z_pct: i.z_pct, alpha: i.alpha }, view: this.view,
+      shared: { nu: i.nu, z_pct: i.z_pct, alpha: i.alpha, E_fixed: i.E_fixed }, view: this.view,
     }) as Work);
     this.recent = works.listWorks(this.kv);
   }
@@ -352,7 +357,7 @@ export class AppState {
     this.specimens = multi ? w.specimens.map((s) => ({ info: s.info, own: { ...s.own }, included: s.included })) : [];
     this.view = multi && w.view >= 0 && w.view < w.specimens.length ? w.view : AVERAGE;
     this.file = w.specimens[0].info;
-    this.inputs = { ...defaultInputs(), ...w.specimens[0].own, ...w.shared };
+    this.inputs = { ...defaultInputs(), ...w.specimens[0].own, ...w.shared, E_fixed: w.shared.E_fixed ?? null };
     if (multi) this.syncInputs();
     await this.runAnalyze();
     if (this.workId === w.id && (this.error as ErrorField | null)?.field === 'file') {
