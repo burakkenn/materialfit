@@ -172,6 +172,43 @@ def fit_modulus(strain, stress, stress_range) -> ElasticResult:
                          stress_range=(float(lo), float(hi)), warnings=warnings)
 
 
+SHIFT = 0.15  # the E window's ends are moved by this share of its width to test the result
+
+
+def sensitivity(strain, stress, el: ElasticResult) -> tuple[float, float | None] | None:
+    """(± E, ± Rp0.2): how much the results move when the E window is shifted a little.
+
+    Both ends of the window are moved by ±SHIFT of its width, one at a time and together; the
+    answer is half the spread of E and Rp0.2 over those windows (the window itself included).
+    None when no shifted window has enough points. ± Rp0.2 is None when no window reaches yield.
+    """
+    lo, hi = el.stress_range
+    d = SHIFT * (hi - lo)
+    Es, rps = [el.E], []
+    try:
+        rps.append(offset_yield(strain, stress, el).rp02)
+    except ValueError:
+        pass
+    for a, b in ((lo - d, hi), (lo + d, hi), (lo, hi - d), (lo, hi + d), (lo - d, hi - d), (lo + d, hi + d)):
+        if a < 0 or b <= a:
+            continue
+        try:
+            v = fit_modulus(strain, stress, (a, b))
+        except InputError:
+            continue
+        if v.E <= 0:
+            continue
+        Es.append(v.E)
+        try:
+            rps.append(offset_yield(strain, stress, v).rp02)
+        except ValueError:
+            pass
+    if len(Es) < 3:
+        return None
+    half = lambda xs: (max(xs) - min(xs)) / 2  # noqa: E731
+    return half(Es), (half(rps) if len(rps) >= 3 else None)
+
+
 def _steepest_window(s, t):
     """Stress window (width 10 % of the peak) where the loading curve is steepest, or None."""
     smax = float(t.max())

@@ -77,6 +77,9 @@ def analysis_json(a: Analysis, auto_range: tuple[float, float]) -> dict:
         "results": {
             "E": _f(el.E), "r2": _f(el.r2),
             "E_measured": _f(a.E_measured), "E_fixed": a.E_measured is not None,
+            # ± from shifting the E window a little (one specimen); None for the average / fixed E
+            "E_unc": _f(a.unc[0]) if a.unc else None,
+            "rp02_unc": _f(a.unc[1]) if a.unc and not brittle else None,
             "rp02": None if brittle else _f(a.yld.rp02),
             "uts": _f(p.uts), "ag": _f(p.uniform_elongation), "af": _f(p.fracture_elongation),
             "n": _f(n),
@@ -116,7 +119,8 @@ def average_json(avg: Average, included: list[Analysis], members: list[dict]) ->
     out = analysis_json(a, a.elastic.stress_range)
     out["results"].update({k: _f(v[0]) for k, v in avg.stats.items()}, r2=None)
     measured = [m.E_measured for m in included if m.E_measured is not None]
-    out["results"].update(E_fixed=bool(measured), E_measured=_f(np.mean(measured)) if measured else None)
+    out["results"].update(E_fixed=bool(measured), E_measured=_f(np.mean(measured)) if measured else None,
+                          E_unc=None, rp02_unc=None)
     out["stats"] = {"n_specimens": len(included), "sd": {k: _f(v[1]) for k, v in avg.stats.items()}}
     out["members"] = members
     out["charts"]["uts"] = {"strain": _f(avg.uts_strain), "stress": _f(a.props.uts)}

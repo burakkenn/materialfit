@@ -108,15 +108,21 @@ def summary_xlsx(s: Summary, now: datetime | None = None) -> bytes:
         files += f" ({sum(p.included for p in s.specimens)} numune ortalamada)"
     _put(ws, r, ["Dosyalar", files]); r += 2
 
-    _put(ws, r, ["Sonuç", "Ortalama" if multi else "Değer", "± sapma" if multi else "", "Birim"],
+    # one specimen: ± is how much E / Rp0.2 move when the E window shifts a little (if computed)
+    unc = {} if multi else {k: s.results.get(f"{k}_unc") for k in ("E", "rp02")
+                            if s.results.get(f"{k}_unc") is not None}
+    _put(ws, r, ["Sonuç", "Ortalama" if multi else "Değer", "± sapma" if multi else ("±" if unc else ""), "Birim"],
          font=BOLD, fill=SECTION_FILL); r += 1
     for key, label, unit, factor, fmt in ROWS:
         v = _num(s.results.get(key), factor)
         if key in OPTIONAL and v is None:
             continue
-        sd = _num((s.sd or {}).get(key), factor) if multi else None
-        _put(ws, r, [label, v if v is not None else "—", sd if multi and sd is not None else ("—" if multi else None), unit],
-             fmt=fmt)
+        if multi:
+            sd = _num((s.sd or {}).get(key), factor)
+            pm = sd if sd is not None else "—"
+        else:
+            pm = _num(unc[key], factor) if key in unc else None
+        _put(ws, r, [label, v if v is not None else "—", pm, unit], fmt=fmt)
         r += 1
     if multi:
         _put(ws, r, ["E aralığı / R² (E)", "her numunede ayrı: Numuneler sayfasında"]); r += 1

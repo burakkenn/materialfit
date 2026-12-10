@@ -25,6 +25,8 @@ test('smoke: sample → results → export → theme', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
   await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 });
+  // one specimen: E and Rp0.2 carry a small "± …" (E window shifted a little)
+  await expect(page.locator('.results .pm')).toHaveCount(2);
 
   await page.getByRole('tab', { name: /UTS sonrası/ }).click();
   await expect(page.getByLabel('α (Swift payı)')).toBeVisible();

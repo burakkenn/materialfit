@@ -95,6 +95,8 @@ export interface AnalyzeResult {
     upper_yield: number | null; lower_yield: number | null;
     /** E was typed in by the user; E_measured is the slope the data itself gives. */
     E_fixed?: boolean; E_measured?: number | null;
+    /** One specimen: how much E / Rp0.2 move when the E window shifts a little (MPa). */
+    E_unc?: number | null; rp02_unc?: number | null;
   };
   brittle: boolean;
   auto_range: [number, number];

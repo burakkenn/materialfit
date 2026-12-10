@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from materialfit.ansys_export import COLS, multilinear_table
-from materialfit.elastic import (ElasticResult, YieldResult, auto_elastic_range,
+from materialfit.elastic import (ElasticResult, YieldResult, auto_elastic_range, sensitivity,
                                  fit_modulus, fixed_modulus, offset_yield)
 from materialfit.extrapolate import alpha_for_point, extend, fracture_point, fracture_stress
 from materialfit.hardening import FitResult, fit_hollomon, fit_ludwik, fit_swift, fit_voce
@@ -47,6 +47,7 @@ class Analysis:
     warnings: list[Note]
     extrap: Extrapolation | None = None
     E_measured: float | None = None  # only when E was fixed: the slope the data itself gives
+    unc: tuple[float, float | None] | None = None  # (± E, ± Rp0.2) from shifting the E window; None: E not fitted
 
 
 MIN_POINTS = 20
@@ -148,10 +149,12 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
     check_E_fixed(E_fixed)
     s, t = curve.strain, curve.stress
     check_points(curve)
+    fitted = not (stress_range is None and curve.unload_E) and E_fixed is None
     if stress_range is None and curve.unload_E:
         el = fixed_modulus(s, t, curve.unload_E)
     else:
         el = fit_modulus(s, t, stress_range if stress_range is not None else auto_elastic_range(s, t))
+    unc = sensitivity(s, t, el) if fitted else None
     E_measured = None
     if E_fixed is not None:
         E_measured = el.E
@@ -185,7 +188,8 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
         return Analysis(curve=curve, elastic=el, yld=None, props=props, true_strain=ts,
                         true_stress=tt, eps_p=np.array([]), sigma_p=np.array([]), hollomon=None,
                         ludwik=None, table=pd.DataFrame(columns=COLS + ["Kaynak"]), nu=nu,
-                        warnings=warnings, extrap=None, E_measured=E_measured)
+                        warnings=warnings, extrap=None, E_measured=E_measured,
+                        unc=None if unc is None else (unc[0], None))
     luders = None
     if yld.upper_yield is not None and yld.luders_end_strain is not None:
         luders = (yld.lower_yield, yld.luders_end_strain - eps0)
@@ -197,4 +201,4 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
     return Analysis(curve=curve, elastic=el, yld=yld, props=props,
                     true_strain=ts, true_stress=tt, eps_p=ep, sigma_p=sp,
                     hollomon=hollomon, ludwik=ludwik, table=table, nu=nu,
-                    warnings=warnings, extrap=ext, E_measured=E_measured)
+                    warnings=warnings, extrap=ext, E_measured=E_measured, unc=unc)
