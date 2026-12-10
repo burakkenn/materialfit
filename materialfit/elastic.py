@@ -177,23 +177,24 @@ def _steepest_window(s, t):
     return None if best is None else best[1:]
 
 
-def fixed_modulus(strain, stress, E: float) -> ElasticResult:
-    """E known from elsewhere (unloading loops): only place the line on the first loading.
+def fixed_modulus(strain, stress, E: float, stress_range: tuple[float, float] | None = None,
+                  note: str | None = None, note_area: str = "genel") -> ElasticResult:
+    """E known from elsewhere (unloading loops, or typed in by the user): only place the line.
 
-    The line goes through the steepest part of the first loading, so a slack toe at the start
-    shifts it the same way a fitted line would.
+    The line goes through the steepest part of the first loading (or through stress_range when
+    given), so a slack toe at the start shifts it the same way a fitted line would.
     """
     strain, stress = np.asarray(strain, float), np.asarray(stress, float)
     idx = _rising_part(stress)
     s, t = strain[idx], stress[idx]
-    rng = _steepest_window(s, t) or (0.0, 0.1 * float(t.max()))
+    rng = stress_range or _steepest_window(s, t) or (0.0, 0.1 * float(t.max()))
     m = (t >= rng[0]) & (t <= rng[1])
     icpt = float(np.median(t[m] - E * s[m])) if m.any() else 0.0
     res = t[m] - (E * s[m] + icpt)
     ss = float(np.sum((t[m] - t[m].mean()) ** 2)) if m.any() else 0.0
     r2 = 1.0 - float(np.sum(res ** 2)) / ss if ss > 0 else 0.0
-    warnings = [Note(f"E = {E / 1000:.0f} GPa boşaltma eğimlerinden alındı (ilk yüklemedeki eğim yerine). "
-                     "E aralığını elle seçersen ilk yüklemeden hesaplanır.", "bilgi")]
+    warnings = [Note(note or (f"E = {E / 1000:.0f} GPa boşaltma eğimlerinden alındı (ilk yüklemedeki eğim yerine). "
+                              "E aralığını elle seçersen ilk yüklemeden hesaplanır."), "bilgi", note_area)]
     if not (E_MIN <= E <= E_MAX):
         warnings.append(Note(f"E beklenmedik ({E / 1000:.0f} GPa). "
                              "Makine esnekliği veya yanlış aralık olabilir."))

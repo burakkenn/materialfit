@@ -59,3 +59,11 @@ def test_upload_non_numeric(tmp_path):
 def test_static_index(tmp_path):
     r = make_client(tmp_path).get("/")
     assert r.status_code == 200 and "MF" in r.text
+
+
+def test_page_is_never_served_stale(tmp_path):
+    """After an update the browser must fetch the new page instead of showing the old one."""
+    from tests.test_api_analyze import make_client
+    c = make_client(tmp_path)
+    for path in ("/", "/index.html", "/bir/yol"):
+        assert c.get(path).headers.get("cache-control") == "no-cache"

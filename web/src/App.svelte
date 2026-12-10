@@ -8,6 +8,8 @@
   import Specimens from './components/Specimens.svelte';
   import AnsysBox from './components/AnsysBox.svelte';
   import { app } from './lib/store.svelte';
+  import Icon from './components/Icon.svelte';
+  import { num } from './lib/format';
   import { loadTheme, type Theme } from './lib/theme';
 
   let theme: Theme = $state('light');
@@ -25,7 +27,18 @@
     <div class="left" class:dim={app.pending && !!app.file}>
       {#if app.file}
         <Notes />
-        {#if !app.isAverage}
+        {#if app.inputs.E_fixed !== null}
+          <section class="card pad enter fixed" style="--i:0">
+            <span class="ic"><Icon name="info" size={18} /></span>
+            <div>
+              <b>E sabit: {num(app.inputs.E_fixed, 1)} GPa.</b> E aralığı kullanılmıyor; E doğrusu verinin başına bu eğimle oturtuldu, Rp0.2 buna göre bulundu.
+              {#if res?.results.E_measured}
+                {@const m = res.results.E_measured / 1000}
+                <p class="sub">Veriden ölçülen E (karşılaştırma için): {num(m, 1)} GPa · Fark %{num(Math.abs((m - app.inputs.E_fixed) / app.inputs.E_fixed * 100), 0)}</p>
+              {/if}
+            </div>
+          </section>
+        {:else if !app.isAverage}
           <section class="card pad enter" style="--i:0">
             <RangeControl
               value={app.inputs.range}
@@ -56,6 +69,9 @@
   .left, .right { display: flex; flex-direction: column; gap: 16px; min-width: 0; transition: opacity 150ms; }
   .dim { opacity: 0.55; }
   .pad { padding: 16px 18px; }
+  .fixed { display: flex; gap: 10px; align-items: flex-start; }
+  .fixed .ic { color: var(--accent-ink); margin-top: 1px; }
+  .fixed .sub { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
   .enter { animation: enter 160ms ease-out both; animation-delay: calc(var(--i) * 50ms); }
   @keyframes enter { from { opacity: 0; } to { opacity: 1; } }
   @media (max-width: 1099px) { .body { grid-template-columns: minmax(0, 1fr); } }

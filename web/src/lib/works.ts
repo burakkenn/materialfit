@@ -15,7 +15,8 @@ export interface Work {
   title: string;
   savedAt: number;
   specimens: SavedSpecimen[];
-  shared: { nu: number; z_pct: number | null; alpha: number | null };
+  /** E_fixed is missing in works saved before it existed. */
+  shared: { nu: number; z_pct: number | null; alpha: number | null; E_fixed?: number | null };
   view: number;
 }
 

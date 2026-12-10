@@ -32,11 +32,12 @@
   const pm = (key: string, text: string, fmt: (v: number | null) => string) =>
     sd && sd[key] !== null && sd[key] !== undefined ? `${text} ± ${fmt(sd[key])}` : text;
 
-  type Row = { key: string; label: string; value: string; unit: string };
+  type Row = { key: string; label: string; value: string; unit: string; tag?: string };
   const rows = $derived.by<Row[]>(() => {
     const x = r;
     const out: Row[] = [
-      { key: 'E', label: 'E', value: x ? pm('E', gpa(x.E), gpa) : '', unit: 'GPa' },
+      { key: 'E', label: 'E', value: x ? (x.E_fixed ? gpa(x.E) : pm('E', gpa(x.E), gpa)) : '', unit: 'GPa',
+        tag: x?.E_fixed ? 'sabit' : undefined },
       { key: 'rp02', label: 'Rp0.2', value: x ? (res?.brittle ? '—' : pm('rp02', mpa(x.rp02), mpa)) : '', unit: 'MPa' },
       { key: 'uts', label: 'UTS', value: x ? pm('uts', mpa(x.uts), mpa) : '', unit: 'MPa' },
       { key: 'ag', label: 'Uniform uzama', value: x ? pm('ag', pct(x.ag), pct) : '', unit: '%' },
@@ -76,7 +77,7 @@
   {#each rows as row (row.key)}
     {#key gen}
       <div class="row" class:flash={flash.has(row.key)}>
-        <span class="label">{row.label}</span>
+        <span class="label">{row.label}{#if row.tag}<span class="tag">{row.tag}</span>{/if}</span>
         {#if r}
           <span class="val mono">{row.value}{#if row.unit}<small>{row.unit}</small>{/if}</span>
         {:else}
@@ -85,7 +86,7 @@
       </div>
     {/key}
   {/each}
-  <p class="r2 mono">{sd ? '± numuneler arası sapma' : r && r.r2 !== null ? `R² (E) = ${num(r.r2, 4)}` : ' '}</p>
+  <p class="r2 mono">{r?.E_fixed ? 'E elle girildi (ölçülmedi)' : sd ? '± numuneler arası sapma' : r && r.r2 !== null ? `R² (E) = ${num(r.r2, 4)}` : ' '}</p>
   <button class="save" disabled={!res} onclick={saveSummary}
     title="Sonuçlar, ayarlar, E aralığı, R², uyarılar ve her numune tek Excel dosyasında">
     <Icon name="download" size={16} /> Sonuç özetini kaydet (Excel)
@@ -102,6 +103,8 @@
   .val small { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
   .skel { width: 72px; height: 12px; border-radius: 6px; background: var(--field); }
   .r2 { margin: 6px 0 0; min-height: 18px; white-space: pre; font-size: 12px; color: var(--muted); }
+  .tag { margin-left: 8px; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 600;
+    background: var(--tint); color: var(--accent-ink); vertical-align: middle; }
   .save { width: 100%; margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; }
   .err { margin: 6px 0 0; font-size: 12px; color: var(--series-2); }
   .flash { animation: flash 900ms ease-out; }

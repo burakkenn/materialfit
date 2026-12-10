@@ -12,7 +12,10 @@ export function changedKeys(prev: Results | null, next: Results, tol = 1e-9): Se
   const out = new Set<string>();
   if (!prev) return out;
   for (const k of Object.keys(next) as (keyof Results)[]) {
-    if (differs(prev[k], next[k], tol)) out.add(k);
+    const a = prev[k], b = next[k];
+    if (typeof a === 'boolean' || typeof b === 'boolean' || a === undefined || b === undefined) {
+      if (a !== b) out.add(k);
+    } else if (differs(a, b, tol)) out.add(k);
   }
   return out;
 }
