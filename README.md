@@ -1,63 +1,197 @@
 # MaterialFit
 
-Çekme deneyi verisinden malzeme parametrelerini çıkaran ve ANSYS'e girilecek plastisite tablosunu üreten bir PC aracı.
+**Turns raw tensile-test files into material parameters and an ANSYS-ready plasticity table.**
 
-*English: A local tool that turns tensile-test data into E, Rp0.2, UTS, elongations, true stress–strain, Hollomon/Ludwik hardening fits, and an ANSYS Workbench multilinear isotropic hardening table (plus APDL `TB,PLAS,,,,MISO` commands).*
+A nonlinear finite element analysis is only as good as its material input. Getting from a testing-machine export to
+that input means finding the elastic region, applying the 0.2 % offset, converting to true stress–strain, fitting a
+hardening law and deciding what happens after necking. MaterialFit does these steps in a local desktop-style app,
+shows each one on the chart so it can be checked, and exports the result for ANSYS.
 
-![Örnek veriyle ekran](docs/ekran-ornek-veri.jpg)
+| Input | Output |
+|---|---|
+| CSV, TXT, Excel or `.lis` files with force–elongation or stress–strain data | E, Rp0.2, upper/lower yield, UTS, uniform and fracture elongation |
+| One test, or up to 30 repeated tests of the same material | True stress–strain curve, Hollomon and Ludwik fits with R² |
+| Optional: known E, reduction of area Z | Multilinear isotropic hardening table (Workbench CSV and APDL `TB,PLAS,,,,MISO`) |
 
-## Açma
-Masaüstündeki **MaterialFit** kısayoluna çift tıkla. Kendi penceresinde açılır (Edge uygulama modu: sekme ve adres çubuğu yok); pencereyi kapatınca arkadaki sunucu da kapanır. İnternete bağlanmaz, her şey bilgisayarında çalışır.
+![MaterialFit with a measured Al 6061-T651 test loaded](docs/screenshot.png)
 
-`launcher.pyw` bu işi yapar; sorun olursa kayıtlar `%LOCALAPPDATA%\MaterialFit\` içinde. Yedek yol: `MaterialFit.bat` (siyah pencereyle açar, tarayıcıyı kendisi açar: http://127.0.0.1:8502).
+*A measured Al 6061-T651 test (specimen `T_020_E_2`, [Mendeley Data rd6jm9tyb6](https://doi.org/10.17632/rd6jm9tyb6.2),
+CC BY 4.0). The user interface is in Turkish; [a short glossary](#interface-glossary) is below.*
 
-## Kullanım (4 adım)
-1. **Veriyi yükle** — CSV/TXT/Excel. İki tür veri:
-   - *Kuvvet–uzama*: kuvvet (N) ve uzama (mm) sütunları + numune kesit alanı A₀ (mm²) ve ölçü boyu L₀ (mm).
-   - *Gerilme–gerinim*: gerilme (MPa) ve gerinim (yüzde verilirse otomatik 100'e bölünür).
-   - Türkçe Excel çıktısı (`;` ayraç, virgüllü ondalık) okunur. Kopma sonrası veri otomatik kesilir.
-   - *Aynı malzemenin birkaç deneyi*: dosyaları birlikte bırak (en fazla 30). Ana ekranda ortalama ± sapma ve eğrinin etrafında sapma bandı çıkar; **Numune ekle** ile sonradan deney eklenir; **Numuneler** tuşu tek tek inceletir, tiki kaldırılan ortalamaya girmez. ANSYS'e ekranda görünen gider.
-2. **Elastik bölgeyi kontrol et** — E otomatik bulunur; kırmızı doğru eğrinin düz kısmına oturmuyorsa kaydırıcıyla aralığı düzelt.
-   - **E sabit:** malzemenin E'sini biliyorsan (el kitabı, ekstensometreli deney, modal test) üstteki kutuya yaz; Rp0.2 ve ANSYS tablosu bu E ile hesaplanır. Ölçülen E girilenin yarısından azsa (sadece makine uzaması olan dosyalar) makinenin kendi esnemesi uzamadan çıkarılır (makine esnekliği düzeltmesi).
-3. **Sonuçlar ve modeller** — E, Rp0.2, UTS, uniform ve kopma uzaması, belirgin akma varsa üst/alt akma; Hollomon ve Ludwik parametreleri, R².
-   - **UTS sonrası (tahmin):** boyun vermeden sonrası makine verisinde yok. Eğri Swift (artmaya devam eder) ile Voce (doyar) karışımıyla uzatılır: α·Swift + (1−α)·Voce. Labdan kesit daralması **Z%** gelirse kopma noktası (Bridgman düzeltmesi, boyun şekli Le Roy bağıntısı; yuvarlak numune için geliştirildi, yassı numunede yaklaşık) hesaplanır ve α buna göre otomatik bulunur; yoksa α = 0.5 ve kaydırıcıyla değiştirilebilir.
-4. **ANSYS'e aktar** — Tablo plastik gerinim 1.0'a kadar uzanır ("tahmin" satırları UTS sonrası). Workbench CSV'yi indir; Engineering Data → Plasticity → Multilinear Isotropic Hardening tablosuna yapıştır. APDL komutları da var.
+**Contents:** [Features](#features) · [Validation](#validation--verification) · [Installation](#installation) ·
+[Usage](#usage) · [Limitations](#limitations) · [Development](#development)
 
-## Doğrulama durumu
-- 300'ü aşkın otomatik test (pytest, vitest, Playwright/Edge); GitHub'a her gönderimde kendiliğinden çalışır. Değerleri bilinen sentetik eğrilerle (E = 200 GPa, Ludwik σ₀ = 300, K = 600, n = 0.4), gürültü ve çene boşluğu (toe) dahil. Araç bu değerleri %1–5 içinde geri buluyor.
-- Belirgin akmalı (Lüders) çeliklerde ANSYS tablosu alt akmadan başlar, plato düz tutulur.
-- 5 açık veri setindeki gerçek makine dosyalarıyla (S355, bakır, Eurofer, polimer, döngülü bakır) denendi: E ortanca hata %0,6, Rp0.2 %0,2, Rm %0,04; bkz. `validation/robust/README.md`. E'si eğrinin başında bükülen bakırda lab E'si girilince Rp0.2 raporla tutar (334/334, 351/352).
-- Gerçek açık veriyle (Al 6061-T651, QP1000 çelik) denendi, sonuçlar el kitabı değerleriyle tutarlı: bkz. `validation/README.md`.
-- UTS sonrası kısım bir tahmindir; ters FE (ANSYS ile deneyi tekrar üretme) ileride SimLink ile yapılacak.
+## Features
 
-## Sınırlar
-- Johnson-Cook yok (yüksek gerinim hızı / sıcaklık deneyi gerekir).
-- Ekstansometre olmadan (travers verisiyle) ölçülen E genelde düşük çıkar; program 40–450 GPa dışında uyarı verir.
-- Ölçülen gerçek eğri boyun vermeye (UTS) kadar geçerlidir; sonrası Swift–Voce tahminidir.
-- Poisson oranı çekme deneyinden bulunmaz; elle girilir (varsayılan 0.30, en fazla 0.49).
-- Gevrek malzemede (%0.2 akmaya ulaşmadan kopma) sadece E, UTS ve uzama verilir; plastisite tablosu üretilmez.
-- Analiz için en az 20 veri noktası gerekir.
+- **Elastic modulus** found automatically. The fitting window is placed relative to the estimated yield strength
+  (following ISO 6892-1 Annex G) and can be moved by hand. E and Rp0.2 come with a ± range that shows how much they
+  change when the window is shifted slightly.
+- **Yield:** 0.2 % offset, plus upper and lower yield when there is a distinct yield point. For such steels the ANSYS
+  table starts at the lower yield stress and keeps the Lüders plateau flat.
+- **Fixed E:** if E is known (handbook, extensometer test, modal test) it can be entered, and Rp0.2 and the ANSYS table
+  use it. If the measured E is below half of the entered one (crosshead-only data), the elastic stretch of the machine
+  is subtracted from the elongation (machine compliance correction).
+- **Post-necking extension (an estimate):** beyond UTS a tensile test no longer gives the local stress directly. The
+  curve is extended with a Swift–Voce blend, α·Swift + (1−α)·Voce. If the reduction of area **Z** is known, α is set
+  from the Bridgman-corrected fracture point (neck shape from Le Roy); otherwise α = 0.5, adjustable with a slider.
+- **Real machine files:** kN or N, strain in % or as a fraction, unit rows, Turkish/German headers and decimal commas,
+  several specimens in one file, unloading–reloading loops, and an extensometer removed before fracture (the curve is
+  continued with the crosshead column).
+- **Repeated tests:** mean ± standard deviation with a scatter band; single specimens can be excluded.
+- Excel summary export and a list of recent analyses. Everything runs on the local machine.
 
-## Geliştirici notu
-Arayüz: Svelte 5 (`web/`), sunucu: FastAPI (`server/`). Sunucu hazır derlenmiş `web/dist/` klasörünü sunar; bu klasör repoda tutulur, kısayol için Node gerekmez.
-```
-python -m venv .venv
+## Validation & Verification
+
+### Comparison with laboratory-reported values
+
+The analysis was run on published machine files whose authors also report E, yield strength and UTS.
+
+![Absolute difference from the laboratory values for every specimen](docs/validation-errors.png)
+
+| Quantity | Comparisons | Median \|difference\| | Largest \|difference\| | Reference values |
+|---|---|---|---|---|
+| Young's modulus E | 23 | **0.6 %** | 18 % (Cu `B_02`) | S355 (3) + copper alloys (20) |
+| Yield strength Rp0.2 | 20 | **0.2 %** | 11 % (Cu `B_02`) | copper alloys (20) |
+| UTS | 23 | **0.04 %** | 0.2 % | S355 (3) + copper alloys (20) |
+
+**How to read these numbers**
+
+- Both sides start from the same raw curve, so this checks the analysis method. It is not an independent measurement of
+  the material.
+- The automatic E window was chosen partly with these files (median E error before that change: 2.9 %), so they are not
+  a blind test.
+- All 23 runs use the full curve: extensometer data, continued with the crosshead column after the extensometer was
+  removed. With the extensometer column alone the force peak is not in the data and UTS comes out 6–48 % too low; the
+  app warns about this.
+- For S355 the laboratory reports the upper yield strength instead of Rp0.2, so S355 is not in the yield row.
+
+### Datasets
+
+| Dataset | Used for | Result |
+|---|---|---|
+| S355 steel, 3 specimens ([Zenodo 6778336](https://doi.org/10.5281/zenodo.6778336)) | Laboratory comparison | In the table above |
+| KupferDigital cast copper alloys, 20 specimens ([Zenodo 10820299](https://doi.org/10.5281/zenodo.10820299)) | Laboratory comparison | In the table above |
+| Polymer, 5 specimens in one file ([Zenodo 11393042](https://doi.org/10.5281/zenodo.11393042)) | File reading | UTS matches the file (39.8–40.1 MPa). **E is too high** (see below) |
+| Copper with 9 unloading loops ([Zenodo 17486793](https://doi.org/10.5281/zenodo.17486793)) | File reading | E 111 GPa, plausible for copper; no laboratory value to compare with |
+| Eurofer97 at 25 °C and 300 °C ([Zenodo 21239964](https://doi.org/10.5281/zenodo.21239964)) | File reading | Strength values are read; **E is unusable** (see below) |
+| Al 6061-T651, 19 specimens ([Mendeley rd6jm9tyb6](https://doi.org/10.17632/rd6jm9tyb6.2)) | Plausibility against handbook values | E 55–71 GPa, mean 64 (handbook 68.9); Rp0.2 240–302 MPa (276); UTS 266–331 MPa (310) |
+| QP1000 steel, 3 directions ([Zenodo 14609769](https://doi.org/10.5281/zenodo.14609769)) | Plausibility | E 201–206 GPa; Rp0.2 735–775 MPa; UTS 1077–1085 MPa |
+
+The datasets are published under CC BY 4.0. The raw files are not stored in this repository.
+
+### Where it does not work well
+
+| Case | What happens | What helps |
+|---|---|---|
+| Copper alloy CuZn21Si3P (`B_01`, `B_02`) | The curve bends from the start: E is 86 GPa instead of 104–106, so Rp0.2 is 11 % too high | With the laboratory E entered, Rp0.2 is 334 and 351 MPa (laboratory: 334 and 352) |
+| Al 6061-T651 | E scatters by about 5 GPa (one standard deviation) and averages 7 % below the handbook value; the strain (DIC) signal is noisy | Enter a known E |
+| Crosshead elongation only (S355) | E is about 7 GPa instead of 196–199, because the machine stretches too; the app warns | Enter a known E, or use extensometer data |
+| Eurofer97 | Strain does not increase over the first ~170 MPa, so E is 115 GPa (25 °C) and 31 GPa (300 °C) | Enter a known E |
+| Polymers | E is 3.1–8.2 GPa; the file reports 1.1–2.1 GPa. Polymers need the ISO 527 strain range | Out of scope: the tool is for metals |
+
+### Verification with known answers
+
+Synthetic curves with known parameters (E = 200 GPa, Ludwik σ₀ = 300 MPa, K = 600 MPa, n = 0.4), including noise and
+grip slack, are part of the automated tests; the parameters are recovered within 1–5 %. More than 300 tests (pytest,
+Vitest, Playwright) run on GitHub Actions at every push.
+
+Details, per-specimen results and scripts: [validation/robust](validation/robust/README.md) (laboratory comparison) and
+[validation](validation/README.md) (handbook comparison). The post-necking part is checked separately, by simulating the
+test in ANSYS with [SimLink](https://github.com/burakkenn/simlink).
+
+## Installation
+
+**Requirements**
+
+| | |
+|---|---|
+| Operating system | Windows 10/11 (developed and tested on Windows only) |
+| Python | 3.14 (the version used for development and CI; older versions are untested) |
+| Browser | Microsoft Edge for the app window; without Edge the default browser is used |
+| Python packages | numpy, scipy, pandas, openpyxl, FastAPI, uvicorn, python-multipart ([requirements.txt](requirements.txt)) |
+| Not needed | ANSYS (only to use the exported table) and Node.js (the built interface is in the repository) |
+
+In PowerShell:
+
+```powershell
+git clone https://github.com/burakkenn/materialfit.git
+cd materialfit
+py -3.14 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
+```
+
+Start the app in its own window:
+
+```powershell
+.venv\Scripts\pythonw launcher.pyw
+```
+
+Closing the window also stops the local server. Alternatively `.\MaterialFit.bat` starts it with a console and opens
+http://127.0.0.1:8502 in the browser. Logs are in `%LOCALAPPDATA%\MaterialFit\`.
+
+## Usage
+
+To try it without your own data, click **Örnek veriyle dene** (try with sample data; a synthetic steel curve).
+
+1. **Load the data.** Drop one file, or several repeated tests together.
+   - *Force–elongation:* choose the columns and enter the cross-section A₀ (mm²) and gauge length L₀ (mm).
+   - *Stress–strain:* stress in MPa; strain in percent is recognized and converted.
+   - If the extensometer was removed during the test, choose the crosshead column as the continuation column.
+   - Data after fracture is cut off automatically.
+2. **Check the elastic region.** If the E line does not follow the straight part of the curve, move the range, or enter
+   a known E.
+3. **Review the results:** parameters, true stress–strain curve, hardening fits and the post-UTS estimate. Enter Z if it
+   was measured.
+4. **Export to ANSYS.** Download the Workbench CSV and paste it into *Engineering Data → Plasticity → Multilinear
+   Isotropic Hardening*, or copy the APDL commands. The stress unit in Engineering Data must be **MPa**. The table goes
+   up to a plastic strain of 1.0; rows beyond UTS are marked as estimates.
+
+### Interface glossary
+
+| Turkish | English | Turkish | English |
+|---|---|---|---|
+| Kuvvet–Uzama | Force–elongation | E sabit | Fixed E |
+| Gerilme–Birim şekil | Stress–strain | E aralığı | Stress range used for E |
+| X / Y sütunu | X / Y column | Uniform uzama | Uniform elongation |
+| Devam sütunu | Continuation column | Kopma uzaması | Elongation at fracture |
+| Numune ekle | Add specimen | UTS sonrası (tahmin) | After UTS (estimate) |
+| Sonuç özetini kaydet | Save results summary | Tabloyu göster | Show table |
+
+## Limitations
+
+- The measured true stress–strain curve is valid up to necking (UTS). Everything after it is a Swift–Voce estimate.
+- The Bridgman correction was developed for round bars; for flat specimens it is approximate.
+- E from crosshead data is usually too low. The app warns when E is outside 40–450 GPa.
+- Poisson's ratio cannot be found from these data and is entered by hand (default 0.30, at most 0.49).
+- Brittle materials that break before 0.2 % plastic strain get E, UTS and elongation only, no plasticity table.
+- At least 20 data points are needed.
+- No rate- or temperature-dependent model such as Johnson–Cook; that needs other tests.
+- The interface is in Turkish.
+
+## Development
+
+The calculations are in the `materialfit/` package and do not depend on the interface (entry point
+`materialfit.pipeline.analyze`). `server/` is a FastAPI server; `web/` is the Svelte 5 interface. The built interface
+`web/dist/` is committed so that users do not need Node.js.
+
+```powershell
 npm --prefix web install
 ```
-**Geliştirme** (iki terminal):
-```
+
+Development server (two terminals):
+
+```powershell
 .venv\Scripts\python -m uvicorn server.main:app --port 8599
 npm --prefix web run dev
 ```
-Arayüz değişince `npm --prefix web run build` ile `web/dist/` yeniden üretilip commit'lenir.
 
-**Testler**
-```
-.venv\Scripts\pytest -q            # Python (hesaplar + sunucu)
-npm --prefix web test               # arayüz birim testleri
-npm --prefix web run build          # önce derle
-npm --prefix web run e2e            # uçtan uca duman testi (Edge, 127.0.0.1:8599)
-```
-Hesaplar `materialfit/` paketinde, arayüzden bağımsız (`materialfit.pipeline.analyze`).
+Tests (build the interface before the end-to-end test; it uses Edge):
 
+```powershell
+.venv\Scripts\pytest -q
+npm --prefix web test
+npm --prefix web run build
+npm --prefix web run e2e
+```
+
+Design notes in `docs/` are in Turkish.
