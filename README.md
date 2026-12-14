@@ -1,27 +1,52 @@
 # MaterialFit
 
-**Turns raw tensile-test files into material parameters and an ANSYS-ready plasticity table.**
+**A desktop-style app that turns laboratory test data into material properties ready for engineering simulation.**
 
-A nonlinear finite element analysis is only as good as its material input. Getting from a testing-machine export to
-that input means finding the elastic region, applying the 0.2 % offset, converting to true stress–strain, fitting a
-hardening law and deciding what happens after necking. MaterialFit does these steps in a local desktop-style app,
-shows each one on the chart so it can be checked, and exports the result for ANSYS.
+Engineers simulate parts on a computer before making them. The simulation is only right if it knows how the material
+really behaves: how stiff it is, when it starts to bend permanently, when it breaks. That information comes from a
+*tensile test*, where a machine pulls a metal sample until it breaks and records thousands of raw numbers. Turning those
+numbers into simulation input is usually manual spreadsheet work, where a small mistake is easy to miss.
+
+MaterialFit does that step. Drop in the file from the testing machine, check the result on the chart, and export a table
+for ANSYS, a widely used simulation program.
+
+![MaterialFit with a measured aluminium test loaded; the four steps are labelled in English](docs/screenshot.png)
+
+*The four steps on a real aluminium test. The app's interface is in Turkish; the blue labels were added for this picture
+([glossary](#interface-glossary)).*
+
+### At a glance
+
+- **Checked against real laboratory results:** 23 published tests on steel and copper alloys. Median difference from the
+  laboratory: 0.6 % for stiffness, 0.2 % for yield strength, 0.04 % for tensile strength. The cases where it does *not*
+  work well are [listed too](#where-it-does-not-work-well).
+- **Handles real machine files:** different units, languages and column layouts, and up to 30 repeated tests at once.
+- **Warns instead of guessing silently:** it shows how uncertain a result is and marks estimated values as estimates.
+- **More than 300 automated tests** run on every change.
+
+**Engineering topics:** mechanics of materials · tensile testing (ISO 6892-1) · plasticity and hardening models · finite
+element analysis input (ANSYS)
+
+**Built with:** Python (NumPy, SciPy, pandas, FastAPI) · Svelte / TypeScript · automated tests on GitHub Actions
+
+**About:** a personal project by [burakkenn](https://github.com/burakkenn), Metallurgical and Materials Engineering
+student at Istanbul Technical University (İTÜ). Its companion project, [SimLink](https://github.com/burakkenn/simlink),
+runs the simulations in ANSYS from Python.
+
+---
+
+*The rest of this page is the technical documentation.*
+
+**Contents:** [Features](#features) · [Validation](#validation--verification) · [Installation](#installation) ·
+[Usage](#usage) · [Limitations](#limitations) · [Development](#development)
+
+## Features
 
 | Input | Output |
 |---|---|
 | CSV, TXT, Excel or `.lis` files with force–elongation or stress–strain data | E, Rp0.2, upper/lower yield, UTS, uniform and fracture elongation |
 | One test, or up to 30 repeated tests of the same material | True stress–strain curve, Hollomon and Ludwik fits with R² |
 | Optional: known E, reduction of area Z | Multilinear isotropic hardening table (Workbench CSV and APDL `TB,PLAS,,,,MISO`) |
-
-![MaterialFit with a measured Al 6061-T651 test loaded](docs/screenshot.png)
-
-*A measured Al 6061-T651 test (specimen `T_020_E_2`, [Mendeley Data rd6jm9tyb6](https://doi.org/10.17632/rd6jm9tyb6.2),
-CC BY 4.0). The user interface is in Turkish; [a short glossary](#interface-glossary) is below.*
-
-**Contents:** [Features](#features) · [Validation](#validation--verification) · [Installation](#installation) ·
-[Usage](#usage) · [Limitations](#limitations) · [Development](#development)
-
-## Features
 
 - **Elastic modulus** found automatically. The fitting window is placed relative to the estimated yield strength
   (following ISO 6892-1 Annex G) and can be moved by hand. E and Rp0.2 come with a ± range that shows how much they
@@ -76,6 +101,8 @@ The analysis was run on published machine files whose authors also report E, yie
 | Eurofer97 at 25 °C and 300 °C ([Zenodo 21239964](https://doi.org/10.5281/zenodo.21239964)) | File reading | Strength values are read; **E is unusable** (see below) |
 | Al 6061-T651, 19 specimens ([Mendeley rd6jm9tyb6](https://doi.org/10.17632/rd6jm9tyb6.2)) | Plausibility against handbook values | E 55–71 GPa, mean 64 (handbook 68.9); Rp0.2 240–302 MPa (276); UTS 266–331 MPa (310) |
 | QP1000 steel, 3 directions ([Zenodo 14609769](https://doi.org/10.5281/zenodo.14609769)) | Plausibility | E 201–206 GPa; Rp0.2 735–775 MPa; UTS 1077–1085 MPa |
+
+The screenshot at the top shows Al 6061-T651 specimen `T_020_I_1`, one of the cleaner curves in its set.
 
 The datasets are published under CC BY 4.0. The raw files are not stored in this repository.
 
