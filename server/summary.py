@@ -20,11 +20,11 @@ WARN = Font(color="C8741F")
 # key in analysis_json()["results"], label, unit, factor from the stored value, number format
 ROWS = [
     ("E", "E", "GPa", 1e-3, "0.0"),
-    ("rp02", "Rp0.2", "MPa", 1, "0"),
-    ("upper_yield", "ReH (üst akma)", "MPa", 1, "0"),
-    ("lower_yield", "ReL (alt akma)", "MPa", 1, "0"),
+    ("rp02", "Rp0,2", "MPa", 1, "0"),
+    ("upper_yield", "ReH (üst akma dayanımı)", "MPa", 1, "0"),
+    ("lower_yield", "ReL (alt akma dayanımı)", "MPa", 1, "0"),
     ("uts", "UTS", "MPa", 1, "0"),
-    ("ag", "Uniform uzama", "%", 100, "0.0"),
+    ("ag", "Üniform uzama", "%", 100, "0.0"),
     ("af", "Kopma uzaması", "%", 100, "0.0"),
     ("n", "Hollomon n", "–", 1, "0.000"),
 ]
@@ -116,7 +116,7 @@ def summary_xlsx(s: Summary, now: datetime | None = None) -> bytes:
     unc = {} if multi else {k: s.results.get(f"{k}_unc") for k in ("E", "rp02")
                             if s.results.get(f"{k}_unc") is not None}
     _put(ws, r, [t(w, "Sonuç"), t(w, "Ortalama" if multi else "Değer"),
-                 t(w, "± sapma") if multi else ("±" if unc else ""), t(w, "Birim")],
+                 t(w, "± std. sapma") if multi else ("±" if unc else ""), t(w, "Birim")],
          font=BOLD, fill=SECTION_FILL); r += 1
     for key, label, unit, factor, fmt in ROWS:
         v = _num(s.results.get(key), factor)
@@ -130,9 +130,9 @@ def summary_xlsx(s: Summary, now: datetime | None = None) -> bytes:
         _put(ws, r, [t(w, label), v if v is not None else "—", pm, unit], fmt=fmt)
         r += 1
     if multi:
-        _put(ws, r, [t(w, "E aralığı / R² (E)"), t(w, "her numunede ayrı: Numuneler sayfasında")]); r += 1
+        _put(ws, r, [t(w, "E hesap aralığı / R² (E)"), t(w, "her numunede ayrı: Numuneler sayfasında")]); r += 1
     else:
-        _put(ws, r, [t(w, "E aralığı"), _fmt_range(s.e_range)]); r += 1
+        _put(ws, r, [t(w, "E hesap aralığı"), _fmt_range(s.e_range)]); r += 1
         _put(ws, r, ["R² (E)", _num(s.r2) if s.r2 is not None else "—"], fmt="0.0000"); r += 1
     r += 1
 
@@ -153,7 +153,7 @@ def summary_xlsx(s: Summary, now: datetime | None = None) -> bytes:
         if s.notes:
             cell.font = WARN
         r += 1
-    _widths(ws, [24, 18, 12, 10])
+    _widths(ws, [32, 18, 14, 10])
     for row in ws.iter_rows(min_col=2, max_col=3):
         for c in row:
             if isinstance(c.value, float):
@@ -169,8 +169,8 @@ def summary_xlsx(s: Summary, now: datetime | None = None) -> bytes:
 
 def _specimen_sheet(ws, specimens: list[Specimen], w: str):
     with_a0 = any(p.A0 is not None for p in specimens)
-    head = [t(w, "Numune"), "E (GPa)", "R² (E)", t(w, "E aralığı (MPa)"), "Rp0.2 (MPa)", "UTS (MPa)",
-            t(w, "Uniform uzama (%)"), t(w, "Kopma uzaması (%)"), "Hollomon n"]
+    head = [t(w, "Numune"), "E (GPa)", "R² (E)", t(w, "E hesap aralığı (MPa)"), t(w, "Rp0,2 (MPa)"), "UTS (MPa)",
+            t(w, "Üniform uzama (%)"), t(w, "Kopma uzaması (%)"), "Hollomon n"]
     if with_a0:
         head.append("A₀ (mm²)")
     head.append(t(w, "Ortalamada"))
@@ -192,4 +192,4 @@ def _specimen_sheet(ws, specimens: list[Specimen], w: str):
             if fmt and isinstance(cell.value, float):
                 cell.value = _shown(cell.value, fmt)
                 cell.number_format = fmt
-    _widths(ws, [24, 10, 10, 16, 12, 11, 18, 18, 12, 11, 14][: len(head)])
+    _widths(ws, [24, *(max(11, len(h) + 2) for h in head[1:])])  # headings differ in length by language

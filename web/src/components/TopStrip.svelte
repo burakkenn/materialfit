@@ -23,6 +23,9 @@
   const fromFile = (k: 'A0' | 'L0') =>
     app.file?.defaults_from_file && app.inputs[k] !== null && app.inputs[k] === app.file.defaults[k] ? t('✓ dosyadan') : null;
 
+  /** The sample file is the app's own, so its column names are translated too. */
+  const colName = (c: string) => (app.file?.is_sample ? tr(c) : column(c));
+
   function added() {
     void app.addFiles([...(adder.files ?? [])]);
     adder.value = '';
@@ -39,7 +42,7 @@
     <h1>MaterialFit</h1>
 
     {#if app.file}
-      <label class="title" title={t('Çalışmanın adı: son çalışmalar listesinde ve CSV adında görünür')}>
+      <label class="title" title={t('Çalışmanın adı: son çalışmalar listesinde ve kaydedilen dosyaların adında görünür')}>
         <Icon name="pencil" size={14} />
         <input value={app.title} placeholder={t('adsız çalışma')} maxlength="60" aria-label={t('Çalışma adı')}
           oninput={(e) => app.setTitle(e.currentTarget.value)} />
@@ -66,7 +69,7 @@
     <input bind:this={adder} type="file" accept={ACCEPT} multiple hidden onchange={added} />
 
     <div class="seg" role="group" aria-label={t('Veri türü')}>
-      <button class:on={!force} disabled={off} onclick={() => app.setInput('mode', 'stress_strain')}>{t('Gerilme–Birim şekil')}</button>
+      <button class:on={!force} disabled={off} onclick={() => app.setInput('mode', 'stress_strain')}>{t('Gerilme–Gerinim')}</button>
       <button class:on={force} disabled={off} onclick={() => app.setInput('mode', 'force_extension')}>{t('Kuvvet–Uzama')}</button>
     </div>
 
@@ -79,20 +82,20 @@
   <div class="row inputs">
     <Field label={t('X sütunu')} wide error={errFor('columns')}>
       <select disabled={off} value={app.inputs.x_col} onchange={(e) => app.setInput('x_col', e.currentTarget.value)}>
-        {#each app.file?.columns ?? [] as c}<option value={c}>{column(c)}</option>{/each}
+        {#each app.file?.columns ?? [] as c}<option value={c}>{colName(c)}</option>{/each}
       </select>
     </Field>
     <Field label={t('Y sütunu')} wide>
       <select disabled={off} value={app.inputs.y_col} onchange={(e) => app.setInput('y_col', e.currentTarget.value)}>
-        {#each app.file?.columns ?? [] as c}<option value={c}>{column(c)}</option>{/each}
+        {#each app.file?.columns ?? [] as c}<option value={c}>{colName(c)}</option>{/each}
       </select>
     </Field>
     <Field label={t('Devam sütunu')} wide>
       <select disabled={off} value={app.inputs.x2_col ?? ''}
-        title={t('Ekstensometre deney ortasında çıkarıldıysa eğri bu sütunla (makine uzaması) sürdürülür')}
+        title={t('Ekstensometre deney ortasında çıkarıldıysa eğri bu sütunla (travers yer değiştirmesi) sürdürülür')}
         onchange={(e) => app.setInput('x2_col', e.currentTarget.value || null)}>
         <option value="">{t('yok')}</option>
-        {#each app.file?.columns ?? [] as c}<option value={c}>{column(c)}</option>{/each}
+        {#each app.file?.columns ?? [] as c}<option value={c}>{colName(c)}</option>{/each}
       </select>
     </Field>
     {#if force}
@@ -109,7 +112,7 @@
       <NumberBox disabled={off} value={app.inputs.nu} onchange={(v) => { if (v !== null) app.setInput('nu', v); }} />
     </Field>
     <Field label={t('E sabit (GPa)')} mid error={errFor('E_fixed')}
-      hint={app.inputs.E_fixed === null ? t('boş: otomatik bulunur') : t('Rp0.2 bu E ile bulunur')} quiet>
+      hint={app.inputs.E_fixed === null ? t('boş: otomatik bulunur') : t('Rp0,2 bu E ile bulunur')} quiet>
       <NumberBox placeholder={t('otomatik')} disabled={off} value={app.inputs.E_fixed}
         onchange={(v) => app.setInput('E_fixed', v)} />
     </Field>

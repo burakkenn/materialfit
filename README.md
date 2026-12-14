@@ -168,7 +168,7 @@ The app starts in Turkish; click **EN** at the top right for English. To try it 
 1. **Load the data.** Drop one file, or several repeated tests together.
    - *Force–elongation:* choose the columns and enter the cross-section A₀ (mm²) and gauge length L₀ (mm).
    - *Stress–strain:* stress in MPa; strain in percent is recognized and converted.
-   - If the extensometer was removed during the test, choose the crosshead column as the continuation column.
+   - If the extensometer was removed during the test, select the crosshead displacement under *Crosshead column*.
    - Data after fracture is cut off automatically.
 2. **Check the elastic region.** If the E line does not follow the straight part of the curve, move the range, or enter
    a known E.

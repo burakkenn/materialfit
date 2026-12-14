@@ -171,7 +171,7 @@ def test_undetermined_alpha_message(monkeypatch):
 def test_estimate_warning_states_user_alpha():
     a = analyze(_curve(), alpha=0.8)
     w = [x for x in a.warnings if "tahmin" in x]
-    assert w and "α = 0.80" in w[0] and "ortalaması" not in w[0]
+    assert w and "α = 0,80" in w[0] and "ortalaması" not in w[0]
 
 
 def test_brittle_material_gives_elastic_results():

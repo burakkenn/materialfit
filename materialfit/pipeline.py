@@ -10,9 +10,9 @@ from materialfit.ansys_export import COLS, multilinear_table
 from materialfit.elastic import (ElasticResult, YieldResult, auto_elastic_range, sensitivity,
                                  fit_modulus, fixed_modulus, offset_yield)
 from materialfit.extrapolate import alpha_for_point, extend, fracture_point, fracture_stress
-from materialfit.hardening import FitResult, fit_hollomon, fit_ludwik, fit_swift, fit_voce
+from materialfit.hardening import FitError, FitResult, fit_hollomon, fit_ludwik, fit_swift, fit_voce
 from materialfit.io import CurveData
-from materialfit.notes import InputError, Note
+from materialfit.notes import InputError, Note, dec
 from materialfit.tensile import TensileProps, plastic_true, tensile_props, true_curve
 
 
@@ -70,11 +70,16 @@ def check_points(curve: CurveData) -> None:
                          "nokta gerekli. Sütun seçimini kontrol et.", "columns")
 
 
+def _reason(exc: Exception) -> str:
+    """Our own message, or a plain sentence instead of SciPy's English one."""
+    return str(exc) if isinstance(exc, FitError) else "Eğri uydurma hesabı sonuç vermedi."
+
+
 def _extrapolate(eng_f, eps_u, ep, sp, fe, fs, reduction_area, alpha, warnings):
     try:
         sw, vo = fit_swift(fe, fs), fit_voce(fe, fs)
     except (ValueError, RuntimeError) as exc:
-        warnings.append(Note(f"Eğri UTS sonrasına uzatılamadı: {exc}", area="uzatma"))
+        warnings.append(Note(f"Eğri UTS sonrasına uzatılamadı: {_reason(exc)}", area="uzatma"))
         return None
     eps_end, sig_end = float(ep[-1]), float(sp[-1])
     frac = None
@@ -82,32 +87,32 @@ def _extrapolate(eng_f, eps_u, ep, sp, fe, fs, reduction_area, alpha, warnings):
         frac = fracture_point(reduction_area, eng_f, eps_u)
         if frac is None or frac[0] <= eps_end:
             frac = None
-            warnings.append(Note("Z% kullanılmadı: kopma gerinimi uniform uzamadan büyük olmalı "
-                                 "(Z 0–100 arasında ve yeterince büyük olmalı).", area="uzatma"))
+            warnings.append(Note("Z kullanılmadı: kopmadaki gerçek gerinim, gerçek üniform gerinimden büyük olmalı "
+                                 "(Z %0 ile %100 arasında ve yeterince büyük olmalı).", area="uzatma"))
     if frac is not None and frac[1] < sig_end:
-        warnings.append(Note(f"Z%'den bulunan kopma gerilmesi ({frac[1]:.0f} MPa) UTS'deki gerçek "
-                             f"gerilmeden ({sig_end:.0f} MPa) düşük; Z% veya kopma verisini kontrol et.",
+        warnings.append(Note(f"Z'den bulunan, Bridgman düzeltmeli kopma gerilmesi ({frac[1]:.0f} MPa) UTS'deki gerçek "
+                             f"gerilmeden ({sig_end:.0f} MPa) düşük; Z değerini veya kopma verisini kontrol et.",
                              area="uzatma"))
     if frac is not None:
         a, status = alpha_for_point(eps_end, sig_end, sw, vo, *frac)
         source = "Z"
         if status == "undetermined":
             warnings.append(Note("α belirlenemedi: Swift ve Voce bu aralıkta aynı eğriyi veriyor; "
-                                 "α = 0.50 kullanıldı.", area="uzatma"))
+                                 "α = 0,50 kullanıldı.", area="uzatma"))
         elif status == "clipped":
-            warnings.append(Note(f"Kopma noktası Swift–Voce aralığının dışında; α = {a:.2f} ile sınırlandı.",
+            warnings.append(Note(f"Kopma noktası Swift–Voce aralığının dışında; α = {dec(a, '.2f')} ile sınırlandı.",
                                  area="uzatma"))
     elif alpha is not None:
         a, source = float(min(max(alpha, 0.0), 1.0)), "kullanıcı"
     else:
         a, source = 0.5, "varsayılan"
     if source == "Z":
-        warnings.append(Note("Kopma noktası Z%'den Bridgman düzeltmesiyle bulundu. Bu düzeltme yuvarlak "
+        warnings.append(Note("Kopma noktası Z'den Bridgman düzeltmesiyle bulundu. Bu düzeltme yuvarlak "
                              "numune için geliştirildi; yassı numunede sonuç yaklaşıktır.", "bilgi", area="uzatma"))
     if source != "Z":
         kind = "ortalaması" if source == "varsayılan" else "karışımı"
-        warnings.append(Note(f"UTS sonrası kısım tahmin (Swift–Voce {kind}, α = {a:.2f}). Labdan kesit "
-                             "daralması Z% gelirse girerek gerçek ölçüme bağlayabilirsin.", area="uzatma"))
+        warnings.append(Note(f"UTS sonrası kısım tahmindir (Swift–Voce {kind}, α = {dec(a, '.2f')}). Kesit daralması Z "
+                             "ölçüldüyse girerek tahmini bu ölçüme dayandırabilirsin.", area="uzatma"))
     eps_max = max(1.0, frac[0] if frac else 0.0)
     grid = np.geomspace(eps_end * 1.15, eps_max, 10) if eps_end * 1.15 < eps_max else np.array([])
     if frac is not None:  # put the fracture point itself in the table
@@ -130,7 +135,7 @@ def harden(ep, sp, luders: bool, eng_f: float, eps_u: float, reduction_area, alp
             fits[name] = fn(fe, fs)
         except (ValueError, RuntimeError) as exc:
             fits[name] = None
-            warnings.append(Note(f"{name.capitalize()} uydurulamadı: {exc}"))
+            warnings.append(Note(f"{name.capitalize()} modeli eğriye uydurulamadı: {_reason(exc)}"))
     ext = _extrapolate(eng_f, eps_u, ep, sp, fe, fs, reduction_area, alpha, warnings)
     extra = (ext.eps, ext.sigma) if ext is not None else None
     return fits["hollomon"], fits["ludwik"], ext, multilinear_table(ep, sp, extra=extra)
@@ -145,7 +150,7 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
     (Rp0.2, plastic strain, ANSYS table). The measured E is kept in `E_measured` for comparison.
     """
     if not 0.0 <= nu < 0.5:
-        raise InputError("Poisson oranı 0 ile 0.5 arasında olmalı (0.5 dahil değil).", "nu")
+        raise InputError("Poisson oranı 0 ile 0,5 arasında olmalı (0,5 dahil değil).", "nu")
     check_E_fixed(E_fixed)
     s, t = curve.strain, curve.stress
     check_points(curve)
@@ -159,8 +164,8 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
     if E_fixed is not None:
         E_measured = el.E
         gap = (E_measured - E_fixed) / E_fixed * 100
-        note = (f"E = {E_fixed / 1000:.1f} GPa elle girildi; Rp0.2 ve ANSYS tablosu bu E ile hesaplandı. "
-                f"Veriden ölçülen E {E_measured / 1000:.1f} GPa (fark %{gap:+.0f}).")
+        note = (f"E = {dec(E_fixed / 1000, '.1f')} GPa elle girildi; Rp0,2 ve ANSYS tablosu bu E ile hesaplandı. "
+                f"Veriden ölçülen E {dec(E_measured / 1000, '.1f')} GPa (fark %{gap:+.0f}).")
         if 0 < E_measured < COMPLIANCE_RATIO * E_fixed:
             # Far too soft: the strain holds the machine's own stretch (crosshead data). That part
             # grows with the load, so it is taken out: strain − σ·(1/E_measured − 1/E_fixed).
@@ -168,14 +173,14 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
             # move every plastic point and overstate Rp0.2.
             curve = replace(curve, strain=s - t * (1 / E_measured - 1 / E_fixed))
             s = curve.strain
-            note += (" Ölçülen E girilenin yarısından az olduğu için uzamanın içinde makinenin ve çenelerin "
-                     "kendi esnemesi var sayıldı ve bu esneme uzamadan çıkarıldı (makine esnekliği "
-                     "düzeltmesi); grafikteki eğri de düzeltilmiş hâli.")
+            note += (" Ölçülen E girilenin yarısından az olduğu için uzamanın makinenin ve çenelerin "
+                     "esnemesini de içerdiği varsayıldı ve bu esneme uzamadan çıkarıldı (makine esnekliği "
+                     "düzeltmesi); grafikteki eğri de düzeltilmiş hâlidir.")
         el = fixed_modulus(s, t, E_fixed, stress_range, note=note, note_area="E_sabit")
     props = tensile_props(s, t, el)
     unit_notes = []
     if curve.strain_guess == "oran" and el.E < 5_000 and 10_000 <= 100 * el.E <= 500_000:
-        unit_notes.append(Note(f"E çok küçük ({el.E / 1000:.2g} GPa) çıktı: birim şekil yüzde olabilir. "
+        unit_notes.append(Note(f"E çok düşük ({dec(el.E / 1000, '.2g')} GPa) çıktı: gerinim yüzde olabilir. "
                                "Sütun adına (%) yazarsan doğru okunur."))
     eps0 = -el.intercept / el.E  # toe offset; true values use toe-free strain
     ts, tt = true_curve(s, t, props.idx_uts, eps0)
@@ -183,7 +188,7 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
         yld = offset_yield(s, t, el)
     except ValueError:
         warnings = list(curve.warnings) + unit_notes + list(el.warnings) + [
-            Note("Malzeme %0.2 akma noktasına ulaşmadan koptu (gevrek davranış). Akma dayanımı ve "
+            Note("Malzeme %0,2 akma noktasına ulaşmadan koptu (gevrek davranış). Akma dayanımı ve "
                  "plastisite tablosu yok; ANSYS'te sadece E ve ν kullan.")]
         return Analysis(curve=curve, elastic=el, yld=None, props=props, true_strain=ts,
                         true_stress=tt, eps_p=np.array([]), sigma_p=np.array([]), hollomon=None,

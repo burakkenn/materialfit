@@ -83,7 +83,7 @@ export function workLabel(w: Work): { title: string; sub: string } {
   const names = w.specimens.map((s) => s.info.name);
   const files = names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0];
   const own = w.specimens[0].own;
-  const mode = own.mode === 'force_extension' ? t('Kuvvet–Uzama') : t('Gerilme–Birim şekil');
+  const mode = own.mode === 'force_extension' ? t('Kuvvet–Uzama') : t('Gerilme–Gerinim');
   const parts = [mode];
   if (names.length > 1) parts.push(t('{n} numune', { n: names.length }));
   else if (own.mode === 'force_extension' && own.A0 !== null) parts.push(`A₀ ${lang() === 'en' ? own.A0 : String(own.A0).replace('.', ',')} mm²`);

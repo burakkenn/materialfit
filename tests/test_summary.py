@@ -30,17 +30,17 @@ def test_single_summary_matches_the_screen(tmp_path):
     assert rows["Kopma uzaması"][0] == pytest.approx(res["af"] * 100)
     assert rows["R² (E)"][0] == pytest.approx(res["r2"])
     lo, hi = screen["charts"]["elastic"]["range"]
-    assert rows["E aralığı"][0] == f"{lo:.0f} – {hi:.0f} MPa"
+    assert rows["E hesap aralığı"][0] == f"{lo:.0f} – {hi:.0f} MPa"
     assert rows["Veri türü"][0] == "Kuvvet–Uzama" and rows["A₀ (mm²)"][0] == 78.5
-    assert rows["E aralığı seçimi"][0] == "otomatik"
+    assert rows["E hesap aralığı seçimi"][0] == "otomatik"
 
 
 def test_manual_range_is_written(tmp_path):
     c = make_client(tmp_path)
     req = {**sample_req(c), "range": [40, 150]}
     rows = sheet_rows(c.post("/api/export/summary", json=req).content, "Özet")
-    assert rows["E aralığı seçimi"][0] == "elle"
-    assert rows["E aralığı"][0].startswith("40 – 150")
+    assert rows["E hesap aralığı seçimi"][0] == "elle"
+    assert rows["E hesap aralığı"][0].startswith("40 – 150")
 
 
 def test_average_summary_has_every_specimen(tmp_path):
@@ -54,10 +54,10 @@ def test_average_summary_has_every_specimen(tmp_path):
     rows = sheet_rows(r.content, "Özet")
     assert rows["UTS"][0] == pytest.approx(screen["results"]["uts"])
     assert rows["UTS"][1] == pytest.approx(screen["stats"]["sd"]["uts"])
-    assert "Numuneler" in rows["E aralığı / R² (E)"][0]
+    assert "Numuneler" in rows["E hesap aralığı / R² (E)"][0]
     spec = load_workbook(io.BytesIO(r.content))["Numuneler"]
     lines = list(spec.iter_rows(values_only=True))
-    assert lines[0][0] == "Numune" and "R² (E)" in lines[0] and "E aralığı (MPa)" in lines[0]
+    assert lines[0][0] == "Numune" and "R² (E)" in lines[0] and "E hesap aralığı (MPa)" in lines[0]
     assert len(lines) == 4
     assert [ln[-1] for ln in lines[1:]] == ["evet", "evet", "hayır"]
     assert lines[1][1] == pytest.approx(screen["members"][0]["E"] / 1000)

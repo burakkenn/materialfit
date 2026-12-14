@@ -15,7 +15,7 @@
 
   type Tab = 'eng' | 'true' | 'ext';
   type Rng = { x: [number, number]; y: [number, number] };
-  const TABS: [Tab, string][] = [['eng', 'Mühendislik'], ['true', 'Gerçek σ–ε'], ['ext', 'UTS sonrası']];
+  const TABS: [Tab, string][] = [['eng', 'Mühendislik'], ['true', 'Gerçek σ–εp'], ['ext', 'UTS sonrası']];
   const CONFIG = { displayModeBar: false, responsive: true, displaylogo: false, scrollZoom: false };
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -224,11 +224,11 @@
     {#if !res}
       <div class="skeleton" aria-hidden="true"></div>
     {:else if !fig}
-      <p class="empty">{t('UTS sonrası uzatma hesaplanamadı.')}</p>
+      <p class="empty">{t('UTS sonrası ekstrapolasyon hesaplanamadı.')}</p>
     {/if}
     {#if fig}
       <ZoomTools {canUndo} {canRedo} onundo={undo} onredo={redo} onreset={showAll} />
-      <Readout show={ro.show} x={ro.x} y={ro.y} />
+      <Readout sym={tab === 'eng' ? 'ε' : 'εp'} show={ro.show} x={ro.x} y={ro.y} />
     {/if}
   </div>
 
@@ -240,7 +240,7 @@
         disabled={!ext || ext.alpha_source === 'Z'}
         oninput={(e) => app.setInput('alpha', parseFloat(e.currentTarget.value))} />
       <span class="val">{num(alpha, 2)}</span>
-      {#if ext?.alpha_source === 'Z'}<span class="note">{t("Z%'den bulundu")}</span>
+      {#if ext?.alpha_source === 'Z'}<span class="note">{t("Z'den bulundu")}</span>
       {:else if ext}<span class="note">{t('Kesikli çizgi = tahmin.')}</span>{/if}
     </div>
     {#each extNotes as n}

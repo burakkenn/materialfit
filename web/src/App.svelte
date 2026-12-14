@@ -32,7 +32,7 @@
           <section class="card pad enter fixed" style="--i:0">
             <span class="ic"><Icon name="info" size={18} /></span>
             <div>
-              {@html rich(t('**E sabit: {E} GPa.** E aralığı kullanılmıyor; E doğrusu verinin başına bu eğimle oturtuldu, Rp0.2 buna göre bulundu.',
+              {@html rich(t('**E sabit: {E} GPa.** E hesap aralığı kullanılmıyor; E doğrusu bu eğimle eğrinin ilk yükleme bölümüne oturtuldu, Rp0,2 buna göre bulundu.',
                 { E: num(app.inputs.E_fixed, 1) }))}
               {#if res?.results.E_measured}
                 {@const m = res.results.E_measured / 1000}

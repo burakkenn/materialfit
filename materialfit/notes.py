@@ -21,6 +21,11 @@ class Note(str):
         return obj
 
 
+def dec(v: float, fmt: str) -> str:
+    """A number inside a Turkish message: decimal comma. i18n turns it into a point for English ({~name})."""
+    return format(v, fmt).replace(".", ",")
+
+
 class InputError(ValueError):
     """Bad user input; `field` names the input the UI should highlight."""
 

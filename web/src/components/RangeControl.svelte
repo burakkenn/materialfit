@@ -58,7 +58,7 @@
 
 <div class="range" class:off={disabled}>
   <div class="head">
-    <span class="label">{t('E aralığı (MPa)')}</span>
+    <span class="label">{t('E hesap aralığı (MPa)')}</span>
     <button type="button" class:on={isAuto} {disabled} onclick={() => onchange(null)}>{t('Otomatik')}</button>
   </div>
 

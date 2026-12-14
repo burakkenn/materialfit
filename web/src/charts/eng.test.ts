@@ -63,7 +63,7 @@ describe('engFigure', () => {
 
 describe('other figures', () => {
   it('trueFigure has measured + model traces; extFigure null without extension', () => {
-    expect(trueFigure(sample(false), colors).data.map((t) => t.name)).toEqual(['Gerçek plastik (ölçüm)', 'Hollomon']);
+    expect(trueFigure(sample(false), colors).data.map((t) => t.name)).toEqual(['Ölçüm', 'Hollomon']);
     const r = sample(false); r.charts.ext = null;
     expect(extFigure(r, colors)).toBeNull();
     const e = extFigure(sample(false), colors)!;

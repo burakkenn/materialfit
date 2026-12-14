@@ -1,4 +1,4 @@
-import { t } from '../lib/i18n.svelte';
+import { lang, t } from '../lib/i18n.svelte';
 
 export interface ChartColors {
   s1: string; s2: string; s3: string;
@@ -31,6 +31,7 @@ export function baseLayout(c: ChartColors): Record<string, any> {
   return {
     paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
     font: { family: SANS, color: c.ink },
+    separators: lang() === 'en' ? '.,' : ',.', // decimal mark of the axis numbers
     margin: { l: 64, r: 16, t: 36, b: 52 },
     hovermode: 'closest', dragmode: 'zoom',
     hoverdistance: 8, spikedistance: 8,
@@ -58,7 +59,7 @@ export function sdBand(c: ChartColors, x: number[], y: number[], sd: number[] | 
   const base = { x, mode: 'lines', line: { width: 0, color: c.s1 }, hoverinfo: 'skip', legendgroup: 'sd' };
   return [
     { ...base, y: edge(-1), name: '', showlegend: false },
-    { ...base, y: edge(1), name: t('±1 sapma'), fill: 'tonexty', fillcolor: withAlpha(c.s1, 0.16) },
+    { ...base, y: edge(1), name: t('±1 std. sapma'), fill: 'tonexty', fillcolor: withAlpha(c.s1, 0.16) },
   ];
 }
 

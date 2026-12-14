@@ -33,7 +33,7 @@ def test_cut_and_percent_notes_are_info():
 def test_extrapolation_notes_area():
     notes = _by(analyze(_curve()).warnings, "tahmin")
     assert notes and all(n.area == "uzatma" for n in notes)
-    z = _by(analyze(_curve(), reduction_area=0.01).warnings, "Z% kullanılmadı")
+    z = _by(analyze(_curve(), reduction_area=0.01).warnings, "Z kullanılmadı")
     assert z and z[0].area == "uzatma" and z[0].kind == "uyarı"
 
 

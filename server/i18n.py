@@ -8,7 +8,7 @@ from pathlib import Path
 
 PATH = Path(__file__).resolve().parent.parent / "i18n" / "en.json"
 LANGS = ("tr", "en")
-HOLE = re.compile(r"\{([*@#]?)([^{}]+)\}")
+HOLE = re.compile(r"\{([*@#~]?)([^{}]+)\}")
 CONTEXT = re.compile(r" @@.*$")
 
 
@@ -34,7 +34,13 @@ def _patterns() -> list:
 
 
 def fill(text: str, params: dict) -> str:
-    return HOLE.sub(lambda m: str(params.get(m[2], m[0])), text)
+    """{name} is replaced by its value; {name|one|many} picks the English word for that count."""
+    def value(m):
+        name, *forms = m[2].split("|")
+        if name not in params:
+            return m[0]
+        return str(params[name]) if not forms else forms[0] if str(params[name]) == "1" else forms[1]
+    return HOLE.sub(value, text)
 
 
 def t(lang: str, key: str, **params) -> str:
@@ -54,10 +60,15 @@ def tr(lang: str, text: str) -> str:
     for _, rx, holes, en in _patterns():
         m = rx.fullmatch(text)
         if m:
-            how = {"*": tr, "@": column}
+            how = {"*": tr, "@": column, "~": decimal}
             return fill(en, {name: how[kind](lang, v) if kind in how else v
                              for (kind, name), v in zip(holes, m.groups())})
     return text
+
+
+def decimal(lang: str, number: str) -> str:
+    """The messages carry Turkish decimal commas."""
+    return number.replace(",", ".") if lang == "en" else number
 
 
 def column(lang: str, name: str) -> str:

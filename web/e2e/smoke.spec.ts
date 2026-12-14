@@ -21,7 +21,7 @@ test('smoke: sample → results → export → theme', async ({ page }) => {
     });
   });
   await page.goto('/');
-  await expect(page.getByText('Çekme testi dosyanı buraya bırak')).toBeVisible();
+  await expect(page.getByText('Çekme deneyi dosyanı buraya bırak')).toBeVisible();
 
   await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
   await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 });
@@ -94,7 +94,7 @@ test('several specimens: average → one specimen → back', async ({ page }) =>
   await page.getByRole('button', { name: 'Numune ekle' }).click({ trial: true });
   await page.locator('input[type=file]').nth(1).setInputFiles([{ ...files[0], name: 'deney4.csv' }]);
   await expect(page.getByText('Ortalama (4 numune)')).toBeVisible();
-  await expect(page.getByText('±1 sapma')).toBeVisible();
+  await expect(page.getByText('±1 std. sapma')).toBeVisible();
   await page.getByLabel('deney3.csv ortalamaya dahil').uncheck();
   await expect(page.getByText('Ortalama (3 numune)')).toBeVisible();
   // a browser without the "Save as" window: plain download with the suggested name
@@ -132,7 +132,7 @@ test('machine export: kN + extensometer taken off → continued with the crosshe
   await page.getByLabel('A₀ (mm²)').fill('78.5');
   await page.getByLabel('L₀ (mm)').fill('50');
   await expect(page.getByLabel('Devam sütunu')).toHaveValue('Crosshead (mm)');
-  await expect(page.getByText(/birleştirildi/)).toBeVisible({ timeout: 3000 });
+  await expect(page.getByText(/sürdürüldü/)).toBeVisible({ timeout: 3000 });
   await expect(page.getByText(/kN olarak okundu/)).toBeVisible();
   await page.getByLabel('Devam sütunu').selectOption('');
   await expect(page.getByText(/sonrası kullanılmadı/)).toBeVisible({ timeout: 3000 });
@@ -194,7 +194,8 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
   await expect(page.locator('.plot')).toContainText('Engineering strain, %');
   await expect(page.locator('.plot')).not.toContainText('Mühendislik');
   expect((await values()).map((v) => v?.replaceAll('.', ','))).toEqual(before.values.map((v) => v?.replaceAll('.', ',')));
-  expect(await inputs()).toEqual(before.inputs);
+  expect(await inputs()).toContain('0.3'); // ν: the decimal mark follows the language, the value stays
+  expect((await inputs()).map((v) => v.replace('.', ','))).toEqual(before.inputs.map((v) => v.replace('.', ',')));
   expect(await range()).toBe(before.range);
   await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
   expect(analyses.length).toBe(before.runs); // nothing was recalculated
@@ -215,6 +216,6 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
   await expect(page.getByRole('region', { name: 'Recent analyses' })).toContainText('Force–extension');
   expect(await turkish()).toEqual([]);
   await page.getByRole('button', { name: 'TR', exact: true }).click();
-  await expect(page.getByText('Çekme testi dosyanı buraya bırak')).toBeVisible();
+  await expect(page.getByText('Çekme deneyi dosyanı buraya bırak')).toBeVisible();
   expect(errors).toEqual([]);
 });

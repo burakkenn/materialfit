@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { parseNum } from '../lib/parse';
+  import { lang } from '../lib/i18n.svelte';
 
   let { value, onchange, disabled = false, placeholder = '' }: {
     value: number | null;
@@ -10,11 +11,22 @@
   } = $props();
 
   // The box keeps exactly what the user typed; only parseable numbers reach the store.
-  let text = $state(value === null ? '' : String(value));
+  // A language change only swaps the decimal mark.
+  const mark = (s: string) => (lang() === 'en' ? s.replace(',', '.') : s.replace('.', ','));
+  const show = (v: number | null) => (v === null ? '' : mark(String(v)));
+  let text = $state(untrack(() => show(value)));
+  let shownLang = untrack(lang);
 
   $effect(() => {
     const v = value;
-    if (v !== parseNum(untrack(() => text))) text = v === null ? '' : String(v);
+    if (v !== parseNum(untrack(() => text))) text = show(v);
+  });
+
+  $effect(() => {
+    if (lang() === shownLang) return;
+    shownLang = lang();
+    const now = untrack(() => text);
+    if (/^[^.,]*[.,][^.,]*$/.test(now)) text = mark(now); // a thousands separator is left as typed
   });
 
   function input(e: Event & { currentTarget: HTMLInputElement }) {
