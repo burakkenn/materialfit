@@ -117,7 +117,7 @@ def average(items: list[Analysis], names: list[str], nu: float = 0.3,
     ends = [a.eps_p[-1] for a in plastic]
     k = int(np.argmin(ends))
     if ends[k] < 0.7 * float(np.median(ends)):
-        warnings.append(Note(f"{ductile[k][1]} diğerlerinden çok daha düşük gerinimde boyun vermeye başladı; ortalama "
+        warnings.append(Note(f"{ductile[k][1]} en yüksek yüke diğerlerinden çok daha düşük gerinimde ulaştı; ortalama "
                              "eğri orada bitiyor, sonrası tahmin. Deney hatalıysa Numuneler listesinden işaretini kaldır."))
     luders = [a for a in plastic if a.yld.upper_yield is not None and a.yld.luders_end_strain is not None]
     both = len(luders) == len(plastic)

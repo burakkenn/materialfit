@@ -44,7 +44,7 @@
     {#if app.file}
       <label class="title" title={t('Çalışmanın adı: son çalışmalar listesinde ve kaydedilen dosyaların adında görünür')}>
         <Icon name="pencil" size={14} />
-        <input value={app.title} placeholder={t('adsız çalışma')} maxlength="60" aria-label={t('Çalışma adı')}
+        <input value={app.title} placeholder={t('adsız')} maxlength="60" aria-label={t('Çalışma adı')}
           oninput={(e) => app.setTitle(e.currentTarget.value)} />
       </label>
       <span class="chip" title={app.isAverage ? undefined : app.file.name}>

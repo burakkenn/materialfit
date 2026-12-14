@@ -1,6 +1,6 @@
 {
   "Üst bölüm (dosya ve girdiler)": {
-    "adsız çalışma": "Untitled",
+    "adsız": "Untitled",
     "Çalışma adı": "Analysis name",
     "Çalışmanın adı: son çalışmalar listesinde ve kaydedilen dosyaların adında görünür": "Analysis name: shown in the recent analyses list and used in the names of saved files",
     "{n} numune": "{n} {n|specimen|specimens}",
@@ -22,7 +22,7 @@
     "✓ dosyadan": "✓ from file",
     "E sabit (GPa)": "Fixed E (GPa)",
     "boş: otomatik bulunur": "blank: automatic",
-    "Rp0,2 bu E ile bulunur": "Rp0.2 is determined with this E",
+    "Rp0,2 bu E ile bulunur": "Rp0.2 is based on this E",
     "otomatik": "auto"
   },
   "Kesit alanı hesaplayıcı": {
@@ -178,7 +178,7 @@
   "Uyarılar ve notlar: birkaç numune": {
     "Numunelerin çekme dayanımı birbirinden çok farklı. Hepsi aynı malzeme mi, sütunlar ve A₀ doğru mu?": "The tensile strengths of the specimens differ widely. Are they all the same material, and are the columns and A₀ correct?",
     "{n} numune gevrek koptu; akma ortalamasına ve ANSYS tablosuna girmedi.": "{n} {n|specimen|specimens} fractured in a brittle manner and {n|was|were} excluded from the mean yield strength and the ANSYS table.",
-    "{ad} diğerlerinden çok daha düşük gerinimde boyun vermeye başladı; ortalama eğri orada bitiyor, sonrası tahmin. Deney hatalıysa Numuneler listesinden işaretini kaldır.": "{ad} started necking at a much lower strain than the others; the mean curve ends there and the rest is an estimate. If the test is faulty, uncheck it in the Specimens list.",
+    "{ad} en yüksek yüke diğerlerinden çok daha düşük gerinimde ulaştı; ortalama eğri orada bitiyor, sonrası tahmin. Deney hatalıysa Numuneler listesinden işaretini kaldır.": "{ad} reached its maximum force at a much lower strain than the others; the mean curve ends there and the rest is an estimate. If the test is faulty, uncheck it in the Specimens list.",
     "{n}. numune hesaplanamadı, ortalamaya girmedi: {*neden}": "Specimen {n} could not be analyzed and was excluded from the mean: {neden}"
   },
   "Hata mesajları": {
