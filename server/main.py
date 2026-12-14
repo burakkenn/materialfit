@@ -22,7 +22,7 @@ from materialfit.pipeline import analyze, check_E_fixed, check_points
 
 from . import settings as settings_mod
 from . import store
-from .i18n import column, t
+from .i18n import column, t, tr
 from .serialize import analysis_json, average_json, member_json
 from .summary import Specimen as SummarySpecimen
 from .summary import Summary, summary_xlsx
@@ -83,7 +83,7 @@ class AverageSummaryIn(AverageIn):
     lang: Literal["tr", "en"] = "tr"
 
 
-MODE_LABEL = {"stress_strain": "Gerilme–Birim şekil", "force_extension": "Kuvvet–Uzama"}
+MODE_LABEL = {"stress_strain": "Gerilme–Gerinim", "force_extension": "Kuvvet–Uzama"}
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -102,8 +102,13 @@ def _settings(mode, x_col, y_col, x2_col, A0, L0, body, manual_range) -> list[tu
         rows.append(("Z (%)", body.z_pct))
     if body.alpha is not None:
         rows.append(("α (Swift payı)", body.alpha))
-    rows.append(("E aralığı seçimi", t(w, "kullanılmadı (E sabit)") if body.E_fixed is not None else manual_range))
+    rows.append(("E hesap aralığı seçimi", t(w, "kullanılmadı (E sabit)") if body.E_fixed is not None else manual_range))
     return rows
+
+
+def _col(lang: str, file_id: str, name: str) -> str:
+    """A column name as shown: the app's own sample file is translated, a user's file is not."""
+    return tr(lang, name) if store.get(file_id).is_sample else column(lang, name)
 
 
 def _measured(data: dict) -> list[tuple[str, object]]:
@@ -120,7 +125,8 @@ def single_summary(body: SummaryIn) -> Summary:
     data = analysis_json(a, auto)
     return Summary(
         title=body.title.strip(), files=[store.get(body.file_id).name], results=data["results"],
-        settings=_settings(body.mode, column(body.lang, body.x_col), column(body.lang, body.y_col), body.x2_col, body.A0, body.L0, body,
+        settings=_settings(body.mode, _col(body.lang, body.file_id, body.x_col),
+                           _col(body.lang, body.file_id, body.y_col), body.x2_col, body.A0, body.L0, body,
                            t(body.lang, "elle" if body.range else "otomatik")) + _measured(data),
         notes=_notes(data), e_range=tuple(a.elastic.stress_range), r2=a.elastic.r2, lang=body.lang)
 
@@ -212,7 +218,7 @@ def describe(df, name: str, is_sample: bool) -> dict:
 def readable(exc: Exception) -> InputError:
     """An unexpected numeric failure (e.g. LinAlgError) as a message the user can act on."""
     return InputError(f"Bu veriyle hesap yapılamadı (iç hata: {type(exc).__name__}: {exc}). "
-                      "Sütun seçimini, veri türünü ve E aralığını kontrol et.", "genel")
+                      "Sütun seçimini, veri türünü ve E hesap aralığını kontrol et.", "genel")
 
 
 def run_analysis(body: AnalyzeIn):

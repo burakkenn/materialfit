@@ -47,10 +47,10 @@
     const out: Row[] = [
       { key: 'E', label: 'E', value: x ? (x.E_fixed ? gpa(x.E) : pm('E', gpa(x.E), gpa)) : '', unit: 'GPa',
         tag: x?.E_fixed ? t('sabit') : undefined, pm: unc(x?.E_unc, (v) => num(v === null ? null : v / 1000, v !== null && v < 1000 ? 2 : 1)) },
-      { key: 'rp02', label: 'Rp0.2', value: x ? (res?.brittle ? '—' : pm('rp02', mpa(x.rp02), mpa)) : '', unit: 'MPa',
+      { key: 'rp02', label: t('Rp0,2'), value: x ? (res?.brittle ? '—' : pm('rp02', mpa(x.rp02), mpa)) : '', unit: 'MPa',
         pm: res?.brittle ? undefined : unc(x?.rp02_unc, (v) => num(v, v !== null && v >= 0.05 && v < 10 ? 1 : 0)) },
       { key: 'uts', label: 'UTS', value: x ? pm('uts', mpa(x.uts), mpa) : '', unit: 'MPa' },
-      { key: 'ag', label: t('Uniform uzama'), value: x ? pm('ag', pct(x.ag), pct) : '', unit: '%' },
+      { key: 'ag', label: t('Üniform uzama'), value: x ? pm('ag', pct(x.ag), pct) : '', unit: '%' },
       { key: 'af', label: t('Kopma uzaması'), value: x ? pm('af', pct(x.af), pct) : '', unit: '%' },
       { key: 'n', label: 'Hollomon n', value: x ? pm('n', num(x.n, 3), (v) => num(v, 3)) : '', unit: '' },
     ];
@@ -96,12 +96,12 @@
       </div>
     {/key}
   {/each}
-  <p class="r2 mono">{r?.E_fixed ? t('E elle girildi (ölçülmedi)') : sd ? t('± numuneler arası sapma') : r && r.r2 !== null ? `R² (E) = ${num(r.r2, 4)}` : ' '}</p>
+  <p class="r2 mono">{r?.E_fixed ? t('E elle girildi (ölçülmedi)') : sd ? t('± numuneler arası standart sapma') : r && r.r2 !== null ? `R² (E) = ${num(r.r2, 4)}` : ' '}</p>
   {#if eWarn !== null}
-    <p class="warn">{t('⚠ E belirsiz (%{v}): eğrinin başı düz değil. E\'yi biliyorsan "E sabit" kutusuna yaz.', { v: eWarn })}</p>
+    <p class="warn">{t('⚠ E belirsiz (±%{v}): eğrinin başı doğrusal değil ya da gürültülü. E\'yi biliyorsan "E sabit" kutusuna yaz.', { v: eWarn })}</p>
   {/if}
   <button class="save" disabled={!res} onclick={saveSummary}
-    title={t('Sonuçlar, ayarlar, E aralığı, R², uyarılar ve her numune tek Excel dosyasında')}>
+    title={t('Sonuçlar, ayarlar, E hesap aralığı, R², uyarılar ve her numune tek Excel dosyasında')}>
     <Icon name="download" size={16} /> {t('Sonuç özetini kaydet (Excel)')}
   </button>
   {#if saveErr}<p class="err" role="alert">{tr(saveErr)}</p>{/if}

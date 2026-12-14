@@ -57,7 +57,7 @@
         <button onclick={() => (open = false)}>{t('Vazgeç')}</button>
         <button class="primary" disabled={value === null} onclick={apply}>{t('Uygula')}</button>
       </div>
-      <p class="tip">{t('Yuvarlakta çap girersin: A₀ = π·d²/4')}</p>
+      <p class="tip">{t('Yuvarlak kesitte çap girilir: A₀ = π·d²/4')}</p>
     </div>
   {/if}
 </div>

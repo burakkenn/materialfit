@@ -5,16 +5,19 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from materialfit.notes import InputError, Note
+from materialfit.notes import InputError, Note, dec
 
 E_MIN, E_MAX = 40_000.0, 450_000.0  # MPa — outside this E is suspicious
 # Too-low E almost always means the strain came from the machine's own travel (crosshead), which also
 # stretches the machine and grips. The plastic part is still usable once the right E is given.
-LOW_E = ("E çok düşük çıktı ({E:.0f} GPa). Uzama büyük ihtimalle makinenin kendi hareketinden ölçülmüş; "
-         "makine ve çeneler de esnediği için eğim düşük görünür. Malzemenin E'sini biliyorsan "
-         "(el kitabı, ekstensometreli bir deney ya da modal test) üstteki 'E sabit' kutusuna yaz: makinenin "
-         "esnemesi uzamadan çıkarılır, Rp0.2 ve ANSYS tablosu buna göre düzelir. Uzamalar yine de "
-         "ekstensometre kadar kesin olmaz. Metal değilse (ör. polimer) bu uyarıyı geçebilirsin.")
+LOW_E = ("E çok düşük çıktı ({E:.0f} GPa). Uzama büyük ihtimalle traversin (makinenin hareketli başlığı) yer "
+         "değiştirmesinden ölçülmüş; makine ve çeneler de esnediği için eğim düşük görünür. Malzemenin E'sini "
+         "biliyorsan (el kitabı, ekstensometreli bir deney ya da modal test) üstteki 'E sabit' kutusuna yaz; "
+         "Rp0,2 ve ANSYS tablosu bu E ile hesaplanır. Ölçülen E girilenin yarısından azsa makinenin esnemesi "
+         "de uzamadan çıkarılır. Uzamalar yine de ekstensometre kadar kesin olmaz. Malzemenin E'si gerçekten "
+         "bu kadar düşükse (ör. polimer) bu uyarıyı yok sayabilirsin.")
+OUT_OF_RANGE = ("E beklenen aralığın dışında ({E:.0f} GPa; metallerde yaklaşık 40–450 GPa). Olası nedenler: hatalı "
+                "gerinim ölçümü, yanlış birim, A₀ veya L₀ ya da uygun olmayan E hesap aralığı.")
 
 
 @dataclass
@@ -166,8 +169,7 @@ def fit_modulus(strain, stress, stress_range) -> ElasticResult:
     if E < E_MIN:
         warnings.append(Note(LOW_E.format(E=E / 1000)))
     elif E > E_MAX:
-        warnings.append(Note(f"E beklenmedik ({E / 1000:.0f} GPa). "
-                             "Makine esnekliği veya yanlış aralık olabilir."))
+        warnings.append(Note(OUT_OF_RANGE.format(E=E / 1000)))
     return ElasticResult(E=E, intercept=icpt, r2=r2,
                          stress_range=(float(lo), float(hi)), warnings=warnings)
 
@@ -240,10 +242,11 @@ def fixed_modulus(strain, stress, E: float, stress_range: tuple[float, float] | 
     ss = float(np.sum((t[m] - t[m].mean()) ** 2)) if m.any() else 0.0
     r2 = 1.0 - float(np.sum(res ** 2)) / ss if ss > 0 else 0.0
     warnings = [Note(note or (f"E = {E / 1000:.0f} GPa boşaltma eğimlerinden alındı (ilk yüklemedeki eğim yerine). "
-                              "E aralığını elle seçersen ilk yüklemeden hesaplanır."), "bilgi", note_area)]
+                              "E hesap aralığını elle seçersen ilk yüklemeden hesaplanır."), "bilgi", note_area)]
     if not (E_MIN <= E <= E_MAX):
-        warnings.append(Note(f"E beklenmedik ({E / 1000:.0f} GPa). "
-                             "Makine esnekliği veya yanlış aralık olabilir."))
+        warnings.append(Note(OUT_OF_RANGE.format(E=E / 1000) if note is None else
+                             f"Girilen E ({dec(E / 1000, '.1f')} GPa) metaller için alışılmış aralığın (yaklaşık "
+                             "40–450 GPa) dışında; değeri ve birimini (GPa) kontrol et."))
     return ElasticResult(E=float(E), intercept=icpt, r2=r2, stress_range=rng, warnings=warnings)
 
 
@@ -296,7 +299,7 @@ def offset_yield(strain, stress, elastic: ElasticResult, offset: float = 0.002) 
     d = stress - (elastic.E * (strain - offset) + elastic.intercept)
     neg = np.nonzero(d < 0)[0]
     if not len(neg) or neg[0] == 0:
-        raise ValueError("%0.2 offset doğrusu eğriyi kesmiyor.")
+        raise ValueError("%0,2 offset doğrusu eğriyi kesmiyor.")
     i = int(neg[0])
     t = d[i - 1] / (d[i - 1] - d[i])
     rp = float(stress[i - 1] + t * (stress[i] - stress[i - 1]))

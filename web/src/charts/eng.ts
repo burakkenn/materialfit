@@ -68,7 +68,7 @@ export function engFigure(result: AnalyzeResult, range: [number, number], c: Cha
 
   const layout = baseLayout(c);
   layout.xaxis = axis(c, t('Mühendislik gerinimi, %'), false, { range: [0, Math.max(...[xs, ...others.map((o) => o.x)].map((x) => Math.max(...x)), 0.1) * 1.03] });
-  layout.yaxis = axis(c, t('Gerilme, MPa'), true, { range: [0, Math.max(uts.stress, ...others.map((o) => Math.max(...o.y))) * 1.15] });
+  layout.yaxis = axis(c, t('Mühendislik gerilmesi, MPa'), true, { range: [0, Math.max(uts.stress, ...others.map((o) => Math.max(...o.y))) * 1.15] });
   const ia = (o: Record<string, any>) => ({ showgrid: false, zeroline: false, showline: true, linecolor: c.axis, mirror: true,
     tickfont: { family: MONO, size: 10, color: c.muted }, ticks: '', fixedrange: true, ...o });
   layout.xaxis2 = ia({ domain: INSET.x, anchor: 'y2', range: [0, zoomMax] });
@@ -86,7 +86,7 @@ export function engFigure(result: AnalyzeResult, range: [number, number], c: Cha
   }
   layout.annotations = [
     ...(st !== null ? [{ x: st * 100, y: 1, xref: 'x', yref: 'paper', yanchor: 'bottom', showarrow: false,
-      text: t('ekstensometre bitti → makine uzaması'), font: { family: SANS, size: 11, color: c.muted } }] : []),
+      text: t('ekstensometre verisi bitti → travers yer değiştirmesi'), font: { family: SANS, size: 11, color: c.muted } }] : []),
     ...(yld ? [leader(c, yld.strain * 100, yld.stress, `${t('Rp0,2')} ${mpa(yld.stress)} MPa`, 70, 40)] : []),
     leader(c, uts.strain * 100, uts.stress, `UTS ${mpa(uts.stress)} MPa`, 0, -36),
     { xref: 'paper', yref: 'paper', x: 0.545, y: 0.525, xanchor: 'left', yanchor: 'top', showarrow: false,

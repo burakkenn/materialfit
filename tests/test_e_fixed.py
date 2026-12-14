@@ -60,7 +60,7 @@ def test_summary_says_E_was_fixed(tmp_path):
     r = c.post("/api/export/summary", json={**sample_req(c), "E_fixed": 190_000})
     rows = sheet_rows(r.content, "Özet")
     assert rows["E sabit (GPa, elle girildi)"][0] == 190
-    assert rows["E aralığı seçimi"][0] == "kullanılmadı (E sabit)"
+    assert rows["E hesap aralığı seçimi"][0] == "kullanılmadı (E sabit)"
     assert isinstance(rows["Veriden ölçülen E (GPa)"][0], float)
 
 

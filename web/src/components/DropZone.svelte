@@ -61,7 +61,7 @@
 {:else}
   <section class="zone" class:dragging aria-label={t('Dosya bırakma alanı')}>
     <span class="big"><Icon name="upload" size={40} /></span>
-    <h2>{t('Çekme testi dosyanı buraya bırak')}</h2>
+    <h2>{t('Çekme deneyi dosyanı buraya bırak')}</h2>
     <p class="hint">{t('ya da seçmek için tıkla. Aynı malzemenin birkaç deneyini birlikte bırakırsan ortalaması alınır.')}</p>
     <p class="fmt mono">CSV · TXT · XLSX</p>
     <div class="actions">

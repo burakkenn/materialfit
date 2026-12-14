@@ -68,7 +68,7 @@
   {#if open && res && !brittle}
     <div class="tbl">
       <table>
-        <thead><tr><th>{t('Plastik gerinim')}</th><th>{t('Gerilme (MPa)')}</th><th>{t('Kaynak')}</th></tr></thead>
+        <thead><tr><th>{t('Plastik gerinim')}</th><th>{t('Gerçek gerilme (MPa)')}</th><th>{t('Kaynak')}</th></tr></thead>
         <tbody>
           {#each res.table as row}
             <tr><td class="mono">{num(row.eps, 5)}</td><td class="mono">{num(row.sigma, 1)}</td><td>{tr(row.source)}</td></tr>
@@ -81,7 +81,7 @@
   <p class="unit"><span class="chip mono">{t('Birimler: MPa · mm-t-N-s')}</span></p>
   <p class="warn">
     <Icon name="warn" size={16} />
-    <span>{@html rich(t("Birim kontrolü: yapıştırmadan önce Engineering Data'da gerilme sütununun birimini **MPa** yap (veya Units menüsünden mm-t-N-s sistemini seç). Workbench varsayılan olarak Pa kullanıyorsa değerler 10⁶ kat küçük girilir."))}</span>
+    <span>{@html rich(t("Birim kontrolü: yapıştırmadan önce Engineering Data'da gerilme sütununun birimini **MPa** yap (veya Units menüsünden Metric (tonne, mm, s, …) sistemini seç). Workbench gerilmeyi Pa olarak alıyorsa değerler 10⁶ kat küçük girilir."))}</span>
   </p>
 </div>
 

@@ -49,14 +49,16 @@ const LATER = ['En fazla ${MAX_FILES}', 'Okunamadı: ${', 'açılamadı: dosyas�
 describe('tr', () => {
   it('translates finished sentences in both directions of nesting', () => {
     showLang('en');
-    expect(tr('Hollomon uydurulamadı: Hollomon için yeterli plastik veri yok.'))
-      .toBe('Hollomon could not be fitted: Not enough plastic data for the Hollomon fit.');
+    expect(tr('Hollomon modeli eğriye uydurulamadı: Hollomon için yeterli plastik veri yok.'))
+      .toBe('The Hollomon model could not be fitted: Not enough plastic data for the Hollomon fit.');
     expect(tr('En fazla 30 dosya birlikte yüklenebilir.')).toBe('You can upload up to 30 files at once.');
     expect(tr('En fazla 30 numune olabilir (şu an 4).')).toBe('The maximum is 30 specimens (currently 4).');
     expect(tr('Okunamadı: a.csv, b.csv')).toBe('Could not be read: a.csv, b.csv');
     expect(tr('"B1" açılamadı: dosyası artık yok, tekrar yükle.'))
       .toBe('"B1" could not be opened: its file is no longer available. Upload it again.');
     expect(tr('Sunucu hatası (500).')).toBe('Server error (500).');
+    expect(tr('Kopma noktası Swift–Voce aralığının dışında; α = 0,35 ile sınırlandı.')).toContain('limited to 0.35');
+    expect([1, 2].map((n) => t('{n} numune', { n }))).toEqual(['1 specimen', '2 specimens']);
     expect(tr('something else')).toBe('something else');
     showLang('tr');
     expect(tr('Sunucu hatası (500).')).toBe('Sunucu hatası (500).');

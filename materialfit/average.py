@@ -86,7 +86,7 @@ def _mean_hardening(items: list[Analysis]):
 def average(items: list[Analysis], names: list[str], nu: float = 0.3,
             reduction_area: float | None = None, alpha: float | None = None) -> Average:
     if not 0.0 <= nu < 0.5:
-        raise InputError("Poisson oranı 0 ile 0.5 arasında olmalı (0.5 dahil değil).", "nu")
+        raise InputError("Poisson oranı 0 ile 0,5 arasında olmalı (0,5 dahil değil).", "nu")
     st = _stats(items)
     warnings: list[Note] = []
     uts, uts_sd, _ = st["uts"]
@@ -106,7 +106,7 @@ def average(items: list[Analysis], names: list[str], nu: float = 0.3,
     # a specimen needs at least one point past yield to have a hardening curve
     ductile = [(a, n) for a, n in zip(items, names) if a.yld is not None and len(a.eps_p) > 1]
     if not ductile:
-        warnings.append(Note("Numuneler %0.2 akma noktasına ulaşmadan koptu (gevrek davranış). Akma dayanımı ve "
+        warnings.append(Note("Numuneler %0,2 akma noktasına ulaşmadan koptu (gevrek davranış). Akma dayanımı ve "
                              "plastisite tablosu yok; ANSYS'te sadece E ve ν kullan."))
         return Average(Analysis(**common, yld=None, eps_p=np.array([]), sigma_p=np.array([]), hollomon=None,
                                 ludwik=None, table=pd.DataFrame(columns=COLS + ["Kaynak"])), st, uts_strain, eng_sd)
@@ -117,8 +117,8 @@ def average(items: list[Analysis], names: list[str], nu: float = 0.3,
     ends = [a.eps_p[-1] for a in plastic]
     k = int(np.argmin(ends))
     if ends[k] < 0.7 * float(np.median(ends)):
-        warnings.append(Note(f"{ductile[k][1]} diğerlerinden çok erken incelmeye başladı; ortalama eğri orada "
-                             "bitiyor, sonrası tahmin. Bozuk bir testse Numuneler listesinden tikini kaldır."))
+        warnings.append(Note(f"{ductile[k][1]} en yüksek yüke diğerlerinden çok daha düşük gerinimde ulaştı; ortalama "
+                             "eğri orada bitiyor, sonrası tahmin. Deney hatalıysa Numuneler listesinden işaretini kaldır."))
     luders = [a for a in plastic if a.yld.upper_yield is not None and a.yld.luders_end_strain is not None]
     both = len(luders) == len(plastic)
     yld = YieldResult(rp02=st["rp02"][0], strain_at_rp02=st["rp02"][0] / E + 0.002,

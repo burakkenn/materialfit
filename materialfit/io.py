@@ -12,7 +12,7 @@ import pandas as pd
 from materialfit.dropout import find_dropout, stitch
 from materialfit.meta import specimen_sizes
 from materialfit.loops import envelope_mask, find_loops, unload_modulus
-from materialfit.notes import InputError, Note
+from materialfit.notes import InputError, Note, dec
 from materialfit.units import column_unit
 
 Mode = Literal["stress_strain", "force_extension"]
@@ -309,10 +309,10 @@ def to_engineering(df: pd.DataFrame,
         if uy and uy.kind == "force":
             raise _wrong_column(f"Y sütunu kuvvet ({uy.label})", "Kuvvet–Uzama")
         if ux and ux.kind == "length":
-            raise _wrong_column(f"X sütunu uzama ({ux.label}), birim şekil değil", "Kuvvet–Uzama")
+            raise _wrong_column(f"X sütunu uzama ({ux.label}), gerinim değil", "Kuvvet–Uzama")
     else:
         if uy and uy.kind == "stress":
-            raise _wrong_column(f"Y sütunu gerilme ({uy.label})", "Gerilme–Birim şekil")
+            raise _wrong_column(f"Y sütunu gerilme ({uy.label})", "Gerilme–Gerinim")
     cols = [x_col, y_col] + ([x2_col] if x2_col and x2_col not in (x_col, y_col) else [])
     sub = df[cols].dropna(subset=[y_col])
     x = sub[x_col].to_numpy(dtype=float)
@@ -330,17 +330,17 @@ def to_engineering(df: pd.DataFrame,
             stitch_x = float(x[k - 1])
             warnings.append(Note(
                 f"Ekstensometre verisi bir noktada bitiyor (çıkarılmış); eğri oradan '{x2_col}' sütunuyla "
-                f"birleştirildi (ölçek {scale:.3g}). Bu kısım makine uzaması olduğu için yaklaşık.", "bilgi"))
+                f"sürdürüldü (ölçek {dec(scale, '.3g')}). Bu kısım travers yer değiştirmesinden geldiği için yaklaşıktır.", "bilgi"))
         else:
             peak_after = float(np.nanmax(y[k:])) if np.isfinite(y[k:]).any() else -np.inf
             peak_before = float(np.nanmax(y[:k]))
             x, y = x[:k], y[:k]
             msg = ("Ekstensometre verisi bir noktada bitiyor (çıkarılmış ya da bozulmuş); sonrası kullanılmadı. "
-                   "Makinenin kendi uzama sütununu 'Devam sütunu' olarak seçersen eğriyi oradan sürdürürüm.")
+                   "Eğriyi oradan sürdürmek için makinenin travers yer değiştirmesi sütununu 'Devam sütunu' olarak seç.")
             if peak_after > 1.01 * peak_before:
                 f = (uy.factor if uy else 1.0) / (A0 if mode == "force_extension" and A0 else 1.0)
-                msg += (f" Dikkat: kuvvet sonrasında da arttı; gerçek UTS en az {peak_after * f:.0f} "
-                        "(gerilme birimiyle), çekme dayanımı ve uzamalar eksik.")
+                msg += (f" Dikkat: yük bu noktadan sonra da arttı; asıl UTS en az {peak_after * f:.0f} MPa, "
+                        "gösterilen çekme dayanımı ve uzamalar olduğundan düşük.")
             warnings.append(Note(msg))
     keep = np.isfinite(x) & np.isfinite(y)
     x, y = x[keep], y[keep]
@@ -357,7 +357,7 @@ def to_engineering(df: pd.DataFrame,
         stress = force / A0
         if ux and ux.kind == "strain":
             strain = x * ux.factor
-            warnings.append(Note(f"X sütunu birim şekil ({ux.label}); L₀ kullanılmadı.", "bilgi"))
+            warnings.append(Note(f"X sütunu gerinim ({ux.label}); L₀ kullanılmadı.", "bilgi"))
         else:
             if not L0 or L0 <= 0:
                 raise InputError("L₀ girilmeli (sıfırdan büyük).", "L0")
@@ -365,7 +365,7 @@ def to_engineering(df: pd.DataFrame,
         if stitch_x is not None:
             stitch_x = stitch_x * (ux.factor if ux and ux.kind == "strain" else (ux.factor if ux else 1.0) / L0)
         if not uy and 0 < stress.max() < 2.0:
-            warnings.append(Note(f"En büyük gerilme çok küçük ({stress.max():.3g} MPa). Kuvvet kN mi? "
+            warnings.append(Note(f"En büyük gerilme çok küçük ({dec(stress.max(), '.3g')} MPa). Kuvvet kN mi? "
                                  "Kuvvet N, uzama mm olmalı ya da sütun adında birim yazmalı."))
     else:
         stress = y * (uy.factor if uy else 1.0)

@@ -7,6 +7,10 @@ import numpy as np
 from scipy.optimize import curve_fit
 
 
+class FitError(ValueError):
+    """A fit that cannot be tried; the message is ours (SciPy's own errors are in English)."""
+
+
 @dataclass
 class FitResult:
     model: str
@@ -48,7 +52,7 @@ def fit_hollomon(eps_p, sigma) -> FitResult:
     e, s = np.asarray(eps_p, float), np.asarray(sigma, float)
     m = e > 0.002
     if m.sum() < 3:
-        raise ValueError("Hollomon için yeterli plastik veri yok.")
+        raise FitError("Hollomon için yeterli plastik veri yok.")
     n, logK = np.polyfit(np.log(e[m]), np.log(s[m]), 1)
     fit = FitResult("hollomon", {"K": float(np.exp(logK)), "n": float(n)}, 0.0)
     fit.r2 = _r2(s[m], predict(fit, e[m]))
@@ -60,7 +64,7 @@ def fit_ludwik(eps_p, sigma) -> FitResult:
     e, s = np.asarray(eps_p, float), np.asarray(sigma, float)
     m = e > 0
     if m.sum() < 4:
-        raise ValueError("Ludwik için yeterli plastik veri yok.")
+        raise FitError("Ludwik için yeterli plastik veri yok.")
     e, s = e[m], s[m]
     s0 = float(s[0])
     K0 = max((s[-1] - s0) / e[-1] ** 0.3, 1.0)
@@ -75,7 +79,7 @@ def _positive(eps_p, sigma, name):
     e, s = np.asarray(eps_p, float), np.asarray(sigma, float)
     m = e > 0
     if m.sum() < 4:
-        raise ValueError(f"{name} için yeterli plastik veri yok.")
+        raise FitError(f"{name} için yeterli plastik veri yok.")
     return e[m], s[m]
 
 
