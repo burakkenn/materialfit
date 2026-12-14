@@ -2,6 +2,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import Plotly from 'plotly.js-basic-dist-min';
   import Icon from './Icon.svelte';
+  import { lang, t, tr } from '../lib/i18n.svelte';
   import Readout from './Readout.svelte';
   import ZoomTools from './ZoomTools.svelte';
   import { app } from '../lib/store.svelte';
@@ -50,6 +51,7 @@
   let rendered = false;
   let lastKey = '';
   let lastCount = 0;
+  let lastLang = '';
   let queue: Promise<unknown> = Promise.resolve();
 
   const readRanges = (): Rng => ({
@@ -82,6 +84,17 @@
       return;
     }
     f.layout.uirevision = key; // same key keeps the user's zoom across data updates
+    const now = lang();
+    if (rendered && key === lastKey && now !== lastLang && history) {
+      // another language: every label is new, the zoom and its history stay
+      const r = readRanges();
+      Object.assign(f.layout.xaxis, { range: r.x, autorange: false });
+      Object.assign(f.layout.yaxis, { range: r.y, autorange: false });
+      busy = true;
+      try { await Plotly.react(plot, f.data, f.layout, CONFIG); } finally { busy = false; }
+      lastLang = now; lastCount = f.data.length;
+      return;
+    }
     if (rendered && key === lastKey && f.data.length === lastCount && sameData(f)) {
       // Only the band/annotations moved: no animation, just relayout.
       const upd: Record<string, any> = { shapes: f.layout.shapes ?? [], annotations: f.layout.annotations ?? [] };
@@ -108,7 +121,7 @@
     busy = true;
     try { await Plotly.react(plot, f.data, f.layout, CONFIG); } finally { busy = false; }
     if (!rendered) hook();
-    rendered = true; lastKey = key; lastCount = f.data.length;
+    rendered = true; lastKey = key; lastLang = now; lastCount = f.data.length;
     history = new ZoomHistory(readRanges());
     sync();
   }
@@ -195,11 +208,11 @@
 
 <div class="panel">
   <div class="head">
-    <div class="tabs" role="tablist" aria-label="Grafik sekmeleri">
-      {#each TABS as [t, label]}
-        <span title={isDisabled(t) ? disabledTip : undefined}>
-          <button type="button" role="tab" aria-selected={tab === t} disabled={!res || isDisabled(t)} onclick={() => setTab(t)}>
-            {label}{#if ext && t === 'ext' && tab !== 'ext'}<em class="badge">tahmin</em>{/if}
+    <div class="tabs" role="tablist" aria-label={t('Grafik sekmeleri')}>
+      {#each TABS as [id, label]}
+        <span title={isDisabled(id) ? t(disabledTip) : undefined}>
+          <button type="button" role="tab" aria-selected={tab === id} disabled={!res || isDisabled(id)} onclick={() => setTab(id)}>
+            {t(label)}{#if ext && id === 'ext' && tab !== 'ext'}<em class="badge">{t('tahmin')}</em>{/if}
           </button>
         </span>
       {/each}
@@ -211,7 +224,7 @@
     {#if !res}
       <div class="skeleton" aria-hidden="true"></div>
     {:else if !fig}
-      <p class="empty">UTS sonrası uzatma hesaplanamadı.</p>
+      <p class="empty">{t('UTS sonrası uzatma hesaplanamadı.')}</p>
     {/if}
     {#if fig}
       <ZoomTools {canUndo} {canRedo} onundo={undo} onredo={redo} onreset={showAll} />
@@ -221,17 +234,17 @@
 
   {#if tab === 'ext' && res}
     <div class="foot">
-      <label for="alpha">α (Swift payı)</label>
+      <label for="alpha">{t('α (Swift payı)')}</label>
       <input id="alpha" type="range" min="0" max="1" step="0.05" value={alpha}
         style="background: linear-gradient(to right, var(--accent) {alpha * 100}%, var(--field) {alpha * 100}%)"
         disabled={!ext || ext.alpha_source === 'Z'}
         oninput={(e) => app.setInput('alpha', parseFloat(e.currentTarget.value))} />
       <span class="val">{num(alpha, 2)}</span>
-      {#if ext?.alpha_source === 'Z'}<span class="note">Z%'den bulundu</span>
-      {:else if ext}<span class="note">Kesikli çizgi = tahmin.</span>{/if}
+      {#if ext?.alpha_source === 'Z'}<span class="note">{t("Z%'den bulundu")}</span>
+      {:else if ext}<span class="note">{t('Kesikli çizgi = tahmin.')}</span>{/if}
     </div>
     {#each extNotes as n}
-      <p class="msg" class:warn={n.kind === 'uyarı'}><Icon name={n.kind === 'uyarı' ? 'warn' : 'info'} size={15} />{n.text}</p>
+      <p class="msg" class:warn={n.kind === 'uyarı'}><Icon name={n.kind === 'uyarı' ? 'warn' : 'info'} size={15} />{tr(n.text)}</p>
     {/each}
   {/if}
 </div>

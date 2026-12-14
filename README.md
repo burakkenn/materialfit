@@ -10,10 +10,9 @@ numbers into simulation input is usually manual spreadsheet work, where a small 
 MaterialFit does that step. Drop in the file from the testing machine, check the result on the chart, and export a table
 for ANSYS, a widely used simulation program.
 
-![MaterialFit with a measured aluminium test loaded; the four steps are labelled in English](docs/screenshot.png)
+![MaterialFit with a measured aluminium test: stress–strain curve and calculated material properties](docs/screenshot.png)
 
-*The four steps on a real aluminium test. The app's interface is in Turkish; the blue labels were added for this picture
-([glossary](#interface-glossary)).*
+*A real aluminium test (Al 6061-T651): the measured curve and the material properties calculated from it.*
 
 ### At a glance
 
@@ -65,6 +64,8 @@ the simulations in ANSYS from Python.
   continued with the crosshead column).
 - **Repeated tests:** mean ± standard deviation with a scatter band; single specimens can be excluded.
 - Excel summary export and a list of recent analyses. Everything runs on the local machine.
+- **Turkish and English interface:** switch with TR / EN at the top right, at any time; the open analysis stays as it
+  is and the choice is remembered. The Excel summary uses the same language.
 
 ## Validation & Verification
 
@@ -159,7 +160,8 @@ http://127.0.0.1:8502 in the browser. Logs are in `%LOCALAPPDATA%\MaterialFit\`.
 
 ## Usage
 
-To try it without your own data, click **Örnek veriyle dene** (try with sample data; a synthetic steel curve).
+The app starts in Turkish; click **EN** at the top right for English. To try it without your own data, click
+**Try with sample data** (a synthetic steel curve).
 
 1. **Load the data.** Drop one file, or several repeated tests together.
    - *Force–elongation:* choose the columns and enter the cross-section A₀ (mm²) and gauge length L₀ (mm).
@@ -174,17 +176,6 @@ To try it without your own data, click **Örnek veriyle dene** (try with sample 
    Isotropic Hardening*, or copy the APDL commands. The stress unit in Engineering Data must be **MPa**. The table goes
    up to a plastic strain of 1.0; rows beyond UTS are marked as estimates.
 
-### Interface glossary
-
-| Turkish | English | Turkish | English |
-|---|---|---|---|
-| Kuvvet–Uzama | Force–elongation | E sabit | Fixed E |
-| Gerilme–Birim şekil | Stress–strain | E aralığı | Stress range used for E |
-| X / Y sütunu | X / Y column | Uniform uzama | Uniform elongation |
-| Devam sütunu | Continuation column | Kopma uzaması | Elongation at fracture |
-| Numune ekle | Add specimen | UTS sonrası (tahmin) | After UTS (estimate) |
-| Sonuç özetini kaydet | Save results summary | Tabloyu göster | Show table |
-
 ## Limitations
 
 - The measured true stress–strain curve is valid up to necking (UTS). Everything after it is a Swift–Voce estimate.
@@ -194,7 +185,6 @@ To try it without your own data, click **Örnek veriyle dene** (try with sample 
 - Brittle materials that break before 0.2 % plastic strain get E, UTS and elongation only, no plasticity table.
 - At least 20 data points are needed.
 - No rate- or temperature-dependent model such as Johnson–Cook; that needs other tests.
-- The interface is in Turkish.
 
 ## Development
 
@@ -221,5 +211,13 @@ npm --prefix web test
 npm --prefix web run build
 npm --prefix web run e2e
 ```
+
+### Languages
+
+Every text of the interface, the messages and the Excel summary is in one file, `i18n/en.json`: the Turkish text is the key, the
+English text is the value. To add a text, write it in Turkish in the code (`t('…')` in the interface, plain text in the
+server's messages) and add its English line to that file. The tests fail and name the text if a translation is missing.
+Values inside a sentence are written as `{name}`. Translation happens only when a text is shown, so calculations,
+units and file reading do not depend on the language.
 
 Design notes in `docs/` are in Turkish.

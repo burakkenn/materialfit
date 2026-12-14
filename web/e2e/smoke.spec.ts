@@ -138,3 +138,83 @@ test('machine export: kN + extensometer taken off → continued with the crosshe
   await expect(page.getByText(/sonrası kullanılmadı/)).toBeVisible({ timeout: 3000 });
   expect(errors).toEqual([]);
 });
+
+test('language: instant, remembered, and nothing the user did is lost', async ({ page }) => {
+  const errors: string[] = [];
+  const analyses: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('request', (r) => { if (/api\/(analyze|average)$/.test(r.url())) analyses.push(r.url()); });
+  const keys = Object.values(JSON.parse(await readFile('../i18n/en.json', 'utf8')) as Record<string, Record<string, string>>)
+    .flatMap((s) => Object.entries(s)).filter(([tr, en]) => tr !== en).map(([tr]) => tr);
+  /** Turkish still on screen: Turkish letters, or a text node that is a Turkish key of the catalogue. */
+  const turkish = () => page.evaluate((keys) => {
+    const known = new Set(keys), out: string[] = [];
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) {
+      const s = (n.textContent ?? '').trim();
+      if (s && n.parentElement?.closest('option, script, style, .name') === null && (known.has(s) || /[çğıöşüÇĞİÖŞÜ]/.test(s))) out.push(s);
+    }
+    for (const e of document.querySelectorAll('[title],[aria-label],[placeholder]')) {
+      for (const a of ['title', 'aria-label', 'placeholder']) {
+        const s = e.getAttribute(a) ?? '';
+        if (e.closest('.lang') === null && (known.has(s) || /[çğıöşüÇĞİÖŞÜ]/.test(s))) out.push(`${a}: ${s}`);
+      }
+    }
+    return out;
+  }, keys);
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'EN', exact: true }).click();
+  await expect(page.getByText('Drop your tensile test file here')).toBeVisible();
+  expect(await turkish()).toEqual([]);
+  await page.getByRole('button', { name: 'TR', exact: true }).click();
+  await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
+  await expect(page.locator('.results .pm')).toHaveCount(2);
+
+  await page.getByLabel('Çalışma adı').fill('B1');
+  await page.getByLabel('Z (%)').fill('40');
+  await page.getByLabel('Başlangıç (MPa)').fill('50');
+  await page.getByLabel('Başlangıç (MPa)').press('Enter');
+  await expect(page.locator('.left')).not.toHaveClass(/dim/, { timeout: 3000 });
+  const values = () => page.evaluate(() => [...document.querySelectorAll('.results .val')].map((e) => e.textContent));
+  const inputs = () => page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>('header input:not([type=file]), header select, .range input')].map((e) => e.value));
+  const range = () => page.evaluate(() => JSON.stringify((document.querySelector('.plot') as any)._fullLayout.xaxis.range));
+  await page.waitForTimeout(600); // the curve animation of the new E range ends
+  // zoom in: a language change must not throw the zoom away either
+  const box = (await page.locator('.plot').boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByRole('button', { name: 'Geri al' })).toBeEnabled();
+  const before = { values: await values(), inputs: await inputs(), range: await range(), runs: analyses.length };
+
+  await page.getByRole('button', { name: 'EN', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Results' })).toBeVisible();
+  await expect(page.locator('.plot')).toContainText('Engineering strain, %');
+  await expect(page.locator('.plot')).not.toContainText('Mühendislik');
+  expect((await values()).map((v) => v?.replaceAll('.', ','))).toEqual(before.values.map((v) => v?.replaceAll('.', ',')));
+  expect(await inputs()).toEqual(before.inputs);
+  expect(await range()).toBe(before.range);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
+  expect(analyses.length).toBe(before.runs); // nothing was recalculated
+  expect(await turkish()).toEqual([]);
+
+  await page.getByRole('button', { name: 'Show table' }).click();
+  for (const tab of [/True/, /Post-UTS/]) {
+    await page.getByRole('tab', { name: tab }).click();
+    await expect(page.locator('.plot')).toContainText('True plastic strain');
+    expect(await turkish()).toEqual([]);
+  }
+
+  await page.reload(); // kept after a restart, together with the open work
+  await expect(page.getByRole('heading', { name: 'Results' })).toBeVisible();
+  await expect(page.getByLabel('Analysis name')).toHaveValue('B1');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await page.getByRole('button', { name: 'Back to start' }).click();
+  await expect(page.getByRole('region', { name: 'Recent analyses' })).toContainText('Force–extension');
+  expect(await turkish()).toEqual([]);
+  await page.getByRole('button', { name: 'TR', exact: true }).click();
+  await expect(page.getByText('Çekme testi dosyanı buraya bırak')).toBeVisible();
+  expect(errors).toEqual([]);
+});

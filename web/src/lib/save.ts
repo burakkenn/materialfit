@@ -1,5 +1,7 @@
 /** Saving an export: the system "Save as" window where the browser has one, else a plain download. */
 
+import { t } from './i18n.svelte';
+
 type Writable = { write(data: Blob): Promise<void> | void; close(): Promise<void> | void };
 type Picker = (opts: {
   suggestedName: string;
@@ -26,7 +28,7 @@ export function csvName(fileName: string, averageOf?: number, title = '', oneOfG
 
 /** Same rule as csvName, for the Excel result summary: "<name>_ozet.xlsx". */
 export function summaryName(fileName: string, averageOf?: number, title = '', oneOfGroup = false): string {
-  return exportName('_ozet.xlsx', fileName, averageOf, title, oneOfGroup);
+  return exportName(`${t('_ozet')}.xlsx`, fileName, averageOf, title, oneOfGroup);
 }
 
 function exportName(end: string, fileName: string, averageOf?: number, title = '', oneOfGroup = false): string {
@@ -36,7 +38,7 @@ function exportName(end: string, fileName: string, averageOf?: number, title = '
     return stem + end;
   }
   stem = fileStem(fileName) || 'materialfit';
-  if (averageOf && averageOf > 1) stem += `_ortalama_${averageOf}_numune`;
+  if (averageOf && averageOf > 1) stem += t('_ortalama_{n}_numune', { n: averageOf });
   return stem + end;
 }
 
@@ -67,9 +69,10 @@ export async function saveBlob(blob: Blob, name: string, env: SaveEnv = defaultE
     Promise<'saved' | 'downloaded' | 'cancelled'> {
   if (env.picker) {
     try {
+      const type = TYPES[name.split('.').pop() ?? ''] ?? TYPES.csv;
       const handle = await env.picker({
         suggestedName: name,
-        types: [TYPES[name.split('.').pop() ?? ''] ?? TYPES.csv],
+        types: [{ ...type, description: t(type.description) }],
       });
       const out = await handle.createWritable();
       await out.write(blob);

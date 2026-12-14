@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
+  import { t, tr } from '../lib/i18n.svelte';
   import { app } from '../lib/store.svelte';
   import { ACCEPT } from '../lib/files';
   import { ago, workLabel, SHOWN } from '../lib/works';
@@ -55,27 +56,27 @@
 
 {#if app.file}
   {#if dragging}
-    <div class="overlay" aria-hidden="true"><Icon name="upload" size={32} /><p>Yeni dosyayı bırak</p></div>
+    <div class="overlay" aria-hidden="true"><Icon name="upload" size={32} /><p>{t('Yeni dosyayı bırak')}</p></div>
   {/if}
 {:else}
-  <section class="zone" class:dragging aria-label="Dosya bırakma alanı">
+  <section class="zone" class:dragging aria-label={t('Dosya bırakma alanı')}>
     <span class="big"><Icon name="upload" size={40} /></span>
-    <h2>Çekme testi dosyanı buraya bırak</h2>
-    <p class="hint">ya da seçmek için tıkla. Aynı malzemenin birkaç deneyini birlikte bırakırsan ortalaması alınır.</p>
+    <h2>{t('Çekme testi dosyanı buraya bırak')}</h2>
+    <p class="hint">{t('ya da seçmek için tıkla. Aynı malzemenin birkaç deneyini birlikte bırakırsan ortalaması alınır.')}</p>
     <p class="fmt mono">CSV · TXT · XLSX</p>
     <div class="actions">
-      <button class="primary" onclick={() => picker.click()} disabled={app.busy}>Dosya seç</button>
-      <button onclick={() => app.loadSample()} disabled={app.busy}>Örnek veriyle dene</button>
+      <button class="primary" onclick={() => picker.click()} disabled={app.busy}>{t('Dosya seç')}</button>
+      <button onclick={() => app.loadSample()} disabled={app.busy}>{t('Örnek veriyle dene')}</button>
     </div>
     {#if app.error && app.error.field === 'file'}
-      <p class="err" role="alert">{app.error.message}</p>
+      <p class="err" role="alert">{tr(app.error.message)}</p>
     {:else if app.notice}
-      <p class="err" role="status">{app.notice}</p>
+      <p class="err" role="status">{tr(app.notice)}</p>
     {/if}
   </section>
   {#if app.recent.length}
-    <section class="recent card" aria-label="Son çalışmalar">
-      <h3>Son çalışmalar</h3>
+    <section class="recent card" aria-label={t('Son çalışmalar')}>
+      <h3>{t('Son çalışmalar')}</h3>
       <ul>
         {#each app.recent.slice(0, SHOWN) as w (w.id)}
           {@const l = workLabel(w)}
@@ -91,7 +92,7 @@
           </li>
         {/each}
       </ul>
-      <p class="foot"><Icon name="clock" size={14} /> Sayfayı yenilersen son çalışman kaldığı yerden kendiliğinden geri açılır.</p>
+      <p class="foot"><Icon name="clock" size={14} /> {t('Sayfayı yenilersen son çalışman kaldığı yerden kendiliğinden geri açılır.')}</p>
     </section>
   {/if}
 {/if}

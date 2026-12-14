@@ -1,3 +1,5 @@
+import { lang } from './i18n.svelte';
+
 export interface ErrorField {
   message: string;
   field: string;
@@ -135,7 +137,7 @@ async function send(url: string, init: RequestInit): Promise<Response> {
 
 const isAverage = (req: Req): req is AverageReq => 'specimens' in req;
 
-const json = (req: Req | (Req & { title: string })): RequestInit => ({
+const json = (req: Req | (Req & { title: string; lang: string })): RequestInit => ({
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(req),
@@ -161,9 +163,9 @@ export async function exportCsv(req: Req): Promise<Blob> {
   return res.blob();
 }
 
-/** Excel workbook with the results, settings, notes and (several specimens) one row per specimen. */
+/** Excel workbook (in the language of the screen) with the results, settings, notes and (several specimens) one row per specimen. */
 export async function exportSummary(req: Req, title: string): Promise<Blob> {
-  const res = await send(isAverage(req) ? '/api/average/summary' : '/api/export/summary', json({ ...req, title }));
+  const res = await send(isAverage(req) ? '/api/average/summary' : '/api/export/summary', json({ ...req, title, lang: lang() }));
   if (!res.ok) throw await toError(res);
   return res.blob();
 }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { clampRange, nudge, type Range, type Handle } from '../lib/range';
   import { parseNum } from '../lib/parse';
+  import { t, tr } from '../lib/i18n.svelte';
 
   let { value, auto, max, onchange, disabled = false, error = null }: {
     value: Range | null;
@@ -57,34 +58,34 @@
 
 <div class="range" class:off={disabled}>
   <div class="head">
-    <span class="label">E aralığı (MPa)</span>
-    <button type="button" class:on={isAuto} {disabled} onclick={() => onchange(null)}>Otomatik</button>
+    <span class="label">{t('E aralığı (MPa)')}</span>
+    <button type="button" class:on={isAuto} {disabled} onclick={() => onchange(null)}>{t('Otomatik')}</button>
   </div>
 
   <div class="slider">
     <div class="track"></div>
     <div class="fill" style:left={pct(lo)} style:right={`calc(100% - ${pct(hi)})`}></div>
     <input type="range" class="lo" class:front={lo > top / 2} min="0" max={top} step="1" {disabled}
-      aria-label="Aralık başlangıcı (MPa)" value={lo}
+      aria-label={t('Aralık başlangıcı (MPa)')} value={lo}
       oninput={(e) => slide('lo', e)} onkeydown={(e) => key('lo', e)} />
     <input type="range" class="hi" min="0" max={top} step="1" {disabled}
-      aria-label="Aralık sonu (MPa)" value={hi}
+      aria-label={t('Aralık sonu (MPa)')} value={hi}
       oninput={(e) => slide('hi', e)} onkeydown={(e) => key('hi', e)} />
   </div>
 
   <div class="boxes">
-    <input class="mono" inputmode="decimal" {disabled} aria-label="Başlangıç (MPa)"
+    <input class="mono" inputmode="decimal" {disabled} aria-label={t('Başlangıç (MPa)')}
       value={loText ?? String(lo)} oninput={(e) => (loText = e.currentTarget.value)}
       onblur={() => commit('lo')} onkeydown={(e) => enter('lo', e)} />
     <span class="dash">–</span>
-    <input class="mono" inputmode="decimal" {disabled} aria-label="Bitiş (MPa)"
+    <input class="mono" inputmode="decimal" {disabled} aria-label={t('Bitiş (MPa)')}
       value={hiText ?? String(hi)} oninput={(e) => (hiText = e.currentTarget.value)}
       onblur={() => commit('hi')} onkeydown={(e) => enter('hi', e)} />
     <span class="unit">MPa</span>
     <span class="hint">← → ±1, Shift ±10</span>
   </div>
 
-  {#if error}<p class="err" role="alert">{error}</p>{/if}
+  {#if error}<p class="err" role="alert">{tr(error)}</p>{/if}
 </div>
 
 <style>

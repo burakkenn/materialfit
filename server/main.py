@@ -22,6 +22,7 @@ from materialfit.pipeline import analyze, check_E_fixed, check_points
 
 from . import settings as settings_mod
 from . import store
+from .i18n import column, t
 from .serialize import analysis_json, average_json, member_json
 from .summary import Specimen as SummarySpecimen
 from .summary import Summary, summary_xlsx
@@ -32,7 +33,9 @@ SAMPLE_DEFAULTS = {"A0": 78.5, "L0": 50}
 
 
 class SettingsBody(BaseModel):
-    theme: Literal["light", "dark"]
+    """Only what is sent changes; the other setting stays as it was."""
+    theme: Literal["light", "dark"] | None = None
+    lang: Literal["tr", "en"] | None = None
 
 
 class AnalyzeIn(BaseModel):
@@ -72,10 +75,12 @@ class AverageIn(BaseModel):
 
 class SummaryIn(AnalyzeIn):
     title: str = ""
+    lang: Literal["tr", "en"] = "tr"
 
 
 class AverageSummaryIn(AverageIn):
     title: str = ""
+    lang: Literal["tr", "en"] = "tr"
 
 
 MODE_LABEL = {"stress_strain": "Gerilme–Birim şekil", "force_extension": "Kuvvet–Uzama"}
@@ -83,9 +88,11 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 def _settings(mode, x_col, y_col, x2_col, A0, L0, body, manual_range) -> list[tuple[str, object]]:
-    rows = [("Veri türü", MODE_LABEL[mode]), ("X sütunu", x_col), ("Y sütunu", y_col)]
+    """Setting names are translated when the workbook is written; the values here are already in body.lang."""
+    w = body.lang
+    rows = [("Veri türü", t(w, MODE_LABEL[mode])), ("X sütunu", x_col), ("Y sütunu", y_col)]
     if x2_col:
-        rows.append(("Devam sütunu", x2_col))
+        rows.append(("Devam sütunu", column(w, x2_col)))
     if mode == "force_extension":
         rows += [("A₀ (mm²)", "—" if A0 is None else A0), ("L₀ (mm)", "—" if L0 is None else L0)]
     rows.append(("ν", body.nu))
@@ -95,7 +102,7 @@ def _settings(mode, x_col, y_col, x2_col, A0, L0, body, manual_range) -> list[tu
         rows.append(("Z (%)", body.z_pct))
     if body.alpha is not None:
         rows.append(("α (Swift payı)", body.alpha))
-    rows.append(("E aralığı seçimi", "kullanılmadı (E sabit)" if body.E_fixed is not None else manual_range))
+    rows.append(("E aralığı seçimi", t(w, "kullanılmadı (E sabit)") if body.E_fixed is not None else manual_range))
     return rows
 
 
@@ -113,9 +120,9 @@ def single_summary(body: SummaryIn) -> Summary:
     data = analysis_json(a, auto)
     return Summary(
         title=body.title.strip(), files=[store.get(body.file_id).name], results=data["results"],
-        settings=_settings(body.mode, body.x_col, body.y_col, body.x2_col, body.A0, body.L0, body,
-                           "elle" if body.range else "otomatik") + _measured(data),
-        notes=_notes(data), e_range=tuple(a.elastic.stress_range), r2=a.elastic.r2)
+        settings=_settings(body.mode, column(body.lang, body.x_col), column(body.lang, body.y_col), body.x2_col, body.A0, body.L0, body,
+                           t(body.lang, "elle" if body.range else "otomatik")) + _measured(data),
+        notes=_notes(data), e_range=tuple(a.elastic.stress_range), r2=a.elastic.r2, lang=body.lang)
 
 
 def average_summary(body: AverageSummaryIn) -> Summary:
@@ -134,15 +141,16 @@ def average_summary(body: AverageSummaryIn) -> Summary:
             e_range=tuple(a.elastic.stress_range), A0=s.A0 if s.mode == "force_extension" else None))
     files = list(dict.fromkeys(store.get(s.file_id).name.split(" #")[0] for s in body.specimens))
     same = lambda k: len({getattr(s, k) for s in body.specimens}) == 1  # noqa: E731
+    varies = t(body.lang, "numuneye göre")
     manual = sum(s.range is not None for s in body.specimens)
     return Summary(
         title=body.title.strip(), files=files, results=data["results"], sd=data["stats"]["sd"],
-        settings=_settings(first.mode, first.x_col if same("x_col") else "numuneye göre",
-                           first.y_col if same("y_col") else "numuneye göre", first.x2_col if same("x2_col") else None,
-                           first.A0 if same("A0") else "numuneye göre (Numuneler sayfası)",
-                           first.L0 if same("L0") else "numuneye göre", body,
-                           "otomatik" if not manual else f"{manual} numunede elle") + _measured(data),
-        notes=_notes(data), specimens=specimens)
+        settings=_settings(first.mode, column(body.lang, first.x_col) if same("x_col") else varies,
+                           column(body.lang, first.y_col) if same("y_col") else varies, first.x2_col if same("x2_col") else None,
+                           first.A0 if same("A0") else t(body.lang, "numuneye göre (Numuneler sayfası)"),
+                           first.L0 if same("L0") else varies, body,
+                           t(body.lang, "otomatik") if not manual else t(body.lang, "{n} numunede elle", n=manual)) + _measured(data),
+        notes=_notes(data), specimens=specimens, lang=body.lang)
 
 
 def xlsx_response(s: Summary) -> Response:
@@ -309,7 +317,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None) 
 
     @app.put("/api/settings")
     def put_settings(body: SettingsBody):
-        data = {"theme": body.theme}
+        data = {**settings_mod.load(spath), **body.model_dump(exclude_none=True)}
         settings_mod.save(spath, data)
         return data
 
