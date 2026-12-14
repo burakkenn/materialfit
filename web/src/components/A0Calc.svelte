@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import { t } from '../lib/i18n.svelte';
   import { parseNum } from '../lib/parse';
   import { area, roundArea } from '../lib/area';
   import { num } from '../lib/format';
@@ -31,32 +32,32 @@
 <svelte:window onmousedown={outside} onkeydown={key} />
 
 <div class="calc" bind:this={box}>
-  <button class="icon" {disabled} title="Kesit alanını hesapla" aria-label="Kesit alanını hesapla"
+  <button class="icon" {disabled} title={t('Kesit alanını hesapla')} aria-label={t('Kesit alanını hesapla')}
     aria-expanded={open} onclick={() => (open = !open)}>
     <Icon name="calc" size={16} />
   </button>
   {#if open}
-    <div class="pop card" role="dialog" aria-label="Kesit alanı">
-      <h3>Kesit alanı (A₀)</h3>
-      <div class="seg" role="group" aria-label="Kesit şekli">
-        <button class:on={shape === 'round'} onclick={() => (shape = 'round')}>Yuvarlak</button>
-        <button class:on={shape === 'flat'} onclick={() => (shape = 'flat')}>Yassı</button>
+    <div class="pop card" role="dialog" aria-label={t('Kesit alanı')}>
+      <h3>{t('Kesit alanı (A₀)')}</h3>
+      <div class="seg" role="group" aria-label={t('Kesit şekli')}>
+        <button class:on={shape === 'round'} onclick={() => (shape = 'round')}>{t('Yuvarlak')}</button>
+        <button class:on={shape === 'flat'} onclick={() => (shape = 'flat')}>{t('Yassı')}</button>
       </div>
       <div class="ins">
         {#if shape === 'flat'}
-          <label><span>Genişlik (mm)</span><input class="mono" inputmode="decimal" bind:value={a} /></label>
+          <label><span>{t('Genişlik (mm)')}</span><input class="mono" inputmode="decimal" bind:value={a} /></label>
           <span class="x">×</span>
-          <label><span>Kalınlık (mm)</span><input class="mono" inputmode="decimal" bind:value={b} /></label>
+          <label><span>{t('Kalınlık (mm)')}</span><input class="mono" inputmode="decimal" bind:value={b} /></label>
         {:else}
-          <label><span>Çap (mm)</span><input class="mono" inputmode="decimal" bind:value={a} /></label>
+          <label><span>{t('Çap (mm)')}</span><input class="mono" inputmode="decimal" bind:value={a} /></label>
         {/if}
       </div>
       <p class="res mono">= {value === null ? '—' : num(roundArea(value), 2)} mm²</p>
       <div class="acts">
-        <button onclick={() => (open = false)}>Vazgeç</button>
-        <button class="primary" disabled={value === null} onclick={apply}>Uygula</button>
+        <button onclick={() => (open = false)}>{t('Vazgeç')}</button>
+        <button class="primary" disabled={value === null} onclick={apply}>{t('Uygula')}</button>
       </div>
-      <p class="tip">Yuvarlakta çap girersin: A₀ = π·d²/4</p>
+      <p class="tip">{t('Yuvarlakta çap girersin: A₀ = π·d²/4')}</p>
     </div>
   {/if}
 </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import { rich, t, tr } from '../lib/i18n.svelte';
   import { app } from '../lib/store.svelte';
   import * as api from '../lib/api';
   import { num } from '../lib/format';
@@ -45,41 +46,42 @@
 </script>
 
 <div class="ansys">
-  <h2>ANSYS'e aktar</h2>
+  <h2>{t("ANSYS'e aktar")}</h2>
 
   {#if brittle && res}
     <p class="brittle">
-      Plastisite tablosu yok (gevrek malzeme). Isotropic Elasticity: E = <span class="mono">{num(res.results.E, 0)} MPa</span>, ν = <span class="mono">{num(app.inputs.nu, 2)}</span>. ANSYS'te sadece E ve ν gir.
+      {@html rich(t("Plastisite tablosu yok (gevrek malzeme). Isotropic Elasticity: E = `{E} MPa`, ν = `{nu}`. ANSYS'te sadece E ve ν gir.",
+        { E: num(res.results.E, 0), nu: num(app.inputs.nu, 2) }))}
     </p>
   {:else}
-    <button class="primary btn" disabled={off} onclick={downloadCsv}><Icon name="download" size={16} /> Workbench CSV indir</button>
+    <button class="primary btn" disabled={off} onclick={downloadCsv}><Icon name="download" size={16} /> {t('Workbench CSV indir')}</button>
     <button class="btn" disabled={off} aria-expanded={open} onclick={() => (open = !open)}>
-      <Icon name="table" size={16} /> {open ? 'Tabloyu gizle' : 'Tabloyu göster'}
+      <Icon name="table" size={16} /> {open ? t('Tabloyu gizle') : t('Tabloyu göster')}
     </button>
   {/if}
   <button class="btn" disabled={off} onclick={copyApdl}>
-    <Icon name={copied ? 'check' : 'copy'} size={16} /> {copied ? 'Kopyalandı' : 'APDL komutlarını kopyala'}
+    <Icon name={copied ? 'check' : 'copy'} size={16} /> {copied ? t('Kopyalandı') : t('APDL komutlarını kopyala')}
   </button>
 
-  {#if err}<p class="err" role="alert">{err}</p>{/if}
+  {#if err}<p class="err" role="alert">{tr(err)}</p>{/if}
 
   {#if open && res && !brittle}
     <div class="tbl">
       <table>
-        <thead><tr><th>Plastik gerinim</th><th>Gerilme (MPa)</th><th>Kaynak</th></tr></thead>
+        <thead><tr><th>{t('Plastik gerinim')}</th><th>{t('Gerilme (MPa)')}</th><th>{t('Kaynak')}</th></tr></thead>
         <tbody>
-          {#each res.table as t}
-            <tr><td class="mono">{num(t.eps, 5)}</td><td class="mono">{num(t.sigma, 1)}</td><td>{t.source}</td></tr>
+          {#each res.table as row}
+            <tr><td class="mono">{num(row.eps, 5)}</td><td class="mono">{num(row.sigma, 1)}</td><td>{tr(row.source)}</td></tr>
           {/each}
         </tbody>
       </table>
     </div>
   {/if}
 
-  <p class="unit"><span class="chip mono">Birimler: MPa · mm-t-N-s</span></p>
+  <p class="unit"><span class="chip mono">{t('Birimler: MPa · mm-t-N-s')}</span></p>
   <p class="warn">
     <Icon name="warn" size={16} />
-    <span>Birim kontrolü: yapıştırmadan önce Engineering Data'da gerilme sütununun birimini <b>MPa</b> yap (veya Units menüsünden mm-t-N-s sistemini seç). Workbench varsayılan olarak Pa kullanıyorsa değerler 10⁶ kat küçük girilir.</span>
+    <span>{@html rich(t("Birim kontrolü: yapıştırmadan önce Engineering Data'da gerilme sütununun birimini **MPa** yap (veya Units menüsünden mm-t-N-s sistemini seç). Workbench varsayılan olarak Pa kullanıyorsa değerler 10⁶ kat küçük girilir."))}</span>
   </p>
 </div>
 

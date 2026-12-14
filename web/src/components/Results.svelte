@@ -4,6 +4,7 @@
   import { gpa, mpa, pct, num } from '../lib/format';
   import { changedKeys, type Results } from '../lib/diff';
   import Icon from './Icon.svelte';
+  import { t, tr } from '../lib/i18n.svelte';
   import * as api from '../lib/api';
   import { saveBlob, summaryName } from '../lib/save';
 
@@ -45,16 +46,16 @@
     const x = r;
     const out: Row[] = [
       { key: 'E', label: 'E', value: x ? (x.E_fixed ? gpa(x.E) : pm('E', gpa(x.E), gpa)) : '', unit: 'GPa',
-        tag: x?.E_fixed ? 'sabit' : undefined, pm: unc(x?.E_unc, (v) => num(v === null ? null : v / 1000, v !== null && v < 1000 ? 2 : 1)) },
+        tag: x?.E_fixed ? t('sabit') : undefined, pm: unc(x?.E_unc, (v) => num(v === null ? null : v / 1000, v !== null && v < 1000 ? 2 : 1)) },
       { key: 'rp02', label: 'Rp0.2', value: x ? (res?.brittle ? '—' : pm('rp02', mpa(x.rp02), mpa)) : '', unit: 'MPa',
         pm: res?.brittle ? undefined : unc(x?.rp02_unc, (v) => num(v, v !== null && v >= 0.05 && v < 10 ? 1 : 0)) },
       { key: 'uts', label: 'UTS', value: x ? pm('uts', mpa(x.uts), mpa) : '', unit: 'MPa' },
-      { key: 'ag', label: 'Uniform uzama', value: x ? pm('ag', pct(x.ag), pct) : '', unit: '%' },
-      { key: 'af', label: 'Kopma uzaması', value: x ? pm('af', pct(x.af), pct) : '', unit: '%' },
+      { key: 'ag', label: t('Uniform uzama'), value: x ? pm('ag', pct(x.ag), pct) : '', unit: '%' },
+      { key: 'af', label: t('Kopma uzaması'), value: x ? pm('af', pct(x.af), pct) : '', unit: '%' },
       { key: 'n', label: 'Hollomon n', value: x ? pm('n', num(x.n, 3), (v) => num(v, 3)) : '', unit: '' },
     ];
     if (x && x.upper_yield !== null && x.lower_yield !== null) {
-      out.push({ key: 'yield', label: 'Üst / alt akma', value: `${mpa(x.upper_yield)} / ${mpa(x.lower_yield)}`, unit: 'MPa' });
+      out.push({ key: 'yield', label: t('Üst / alt akma'), value: `${mpa(x.upper_yield)} / ${mpa(x.lower_yield)}`, unit: 'MPa' });
     }
     return out;
   });
@@ -82,7 +83,7 @@
 </script>
 
 <div class="results" aria-busy={app.busy}>
-  <h2>{res?.stats ? `Ortalama (${res.stats.n_specimens} numune)` : 'Sonuçlar'}</h2>
+  <h2>{res?.stats ? t('Ortalama ({n} numune)', { n: res.stats.n_specimens }) : t('Sonuçlar')}</h2>
   {#each rows as row (row.key)}
     {#key gen}
       <div class="row" class:flash={flash.has(row.key)}>
@@ -95,15 +96,15 @@
       </div>
     {/key}
   {/each}
-  <p class="r2 mono">{r?.E_fixed ? 'E elle girildi (ölçülmedi)' : sd ? '± numuneler arası sapma' : r && r.r2 !== null ? `R² (E) = ${num(r.r2, 4)}` : ' '}</p>
+  <p class="r2 mono">{r?.E_fixed ? t('E elle girildi (ölçülmedi)') : sd ? t('± numuneler arası sapma') : r && r.r2 !== null ? `R² (E) = ${num(r.r2, 4)}` : ' '}</p>
   {#if eWarn !== null}
-    <p class="warn">⚠ E belirsiz (%{eWarn}): eğrinin başı düz değil. E'yi biliyorsan "E sabit" kutusuna yaz.</p>
+    <p class="warn">{t('⚠ E belirsiz (%{v}): eğrinin başı düz değil. E\'yi biliyorsan "E sabit" kutusuna yaz.', { v: eWarn })}</p>
   {/if}
   <button class="save" disabled={!res} onclick={saveSummary}
-    title="Sonuçlar, ayarlar, E aralığı, R², uyarılar ve her numune tek Excel dosyasında">
-    <Icon name="download" size={16} /> Sonuç özetini kaydet (Excel)
+    title={t('Sonuçlar, ayarlar, E aralığı, R², uyarılar ve her numune tek Excel dosyasında')}>
+    <Icon name="download" size={16} /> {t('Sonuç özetini kaydet (Excel)')}
   </button>
-  {#if saveErr}<p class="err" role="alert">{saveErr}</p>{/if}
+  {#if saveErr}<p class="err" role="alert">{tr(saveErr)}</p>{/if}
 </div>
 
 <style>
@@ -111,12 +112,12 @@
   h2 { margin: 0 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; }
   .row { display: flex; justify-content: space-between; align-items: center; min-height: 34px; padding: 0 8px; margin: 0 -8px; border-radius: 8px; }
   .label { color: var(--muted); }
-  .val { font-size: 16px; font-weight: 600; }
+  .val { font-size: 16px; font-weight: 600; white-space: nowrap; }
   .val small { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
   .pm { margin-left: 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
   .warn { margin: 6px 0 0; font-size: 12px; line-height: 1.4; color: var(--series-2); }
   .skel { width: 72px; height: 12px; border-radius: 6px; background: var(--field); }
-  .r2 { margin: 6px 0 0; min-height: 18px; white-space: pre; font-size: 12px; color: var(--muted); }
+  .r2 { margin: 6px 0 0; min-height: 18px; white-space: pre-wrap; font-size: 12px; color: var(--muted); }
   .tag { margin-left: 8px; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 600;
     background: var(--tint); color: var(--accent-ink); vertical-align: middle; }
   .save { width: 100%; margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; }

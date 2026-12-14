@@ -1,3 +1,5 @@
+import { t } from '../lib/i18n.svelte';
+
 export interface ChartColors {
   s1: string; s2: string; s3: string;
   ink: string; muted: string; grid: string; axis: string; card: string;
@@ -56,7 +58,7 @@ export function sdBand(c: ChartColors, x: number[], y: number[], sd: number[] | 
   const base = { x, mode: 'lines', line: { width: 0, color: c.s1 }, hoverinfo: 'skip', legendgroup: 'sd' };
   return [
     { ...base, y: edge(-1), name: '', showlegend: false },
-    { ...base, y: edge(1), name: '±1 sapma', fill: 'tonexty', fillcolor: withAlpha(c.s1, 0.16) },
+    { ...base, y: edge(1), name: t('±1 sapma'), fill: 'tonexty', fillcolor: withAlpha(c.s1, 0.16) },
   ];
 }
 

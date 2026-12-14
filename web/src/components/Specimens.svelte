@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import { t, tr } from '../lib/i18n.svelte';
   import { app, AVERAGE } from '../lib/store.svelte';
   import { gpa, mpa } from '../lib/format';
 
@@ -9,34 +10,34 @@
   function summary(i: number): string {
     const m = app.members[i];
     if (!m) return '…';
-    return m.error ?? `E ${gpa(m.E)} GPa · UTS ${mpa(m.uts)} MPa`;
+    return m.error ? tr(m.error) : `E ${gpa(m.E)} GPa · UTS ${mpa(m.uts)} MPa`;
   }
 </script>
 
 <div class="box">
   <button class="btn" aria-expanded={open} onclick={() => (open = !open)}>
-    <Icon name="layers" size={16} /> Numuneler ({app.specimens.length})
+    <Icon name="layers" size={16} /> {t('Numuneler ({n})', { n: app.specimens.length })}
   </button>
 
   {#if open}
     <ul>
       <li class:on={app.isAverage}>
-        <button class="pick" aria-pressed={app.isAverage} onclick={() => app.show(AVERAGE)}><b>Ortalama</b></button>
+        <button class="pick" aria-pressed={app.isAverage} onclick={() => app.show(AVERAGE)}><b>{t('Ortalama')}</b></button>
       </li>
       {#each app.specimens as s, i (s.info.file_id)}
         <li class:on={app.view === i}>
           <input type="checkbox" checked={s.included} disabled={s.included && onlyOne}
-            title="Ortalamaya dahil" aria-label={`${s.info.name} ortalamaya dahil`} onchange={() => app.toggle(i)} />
+            title={t('Ortalamaya dahil')} aria-label={t('{ad} ortalamaya dahil', { ad: s.info.name })} onchange={() => app.toggle(i)} />
           <button class="pick" aria-pressed={app.view === i} title={s.info.name} onclick={() => app.show(i)}>
             <b>{s.info.name}</b>
             <small class:bad={!!app.members[i]?.error}>{summary(i)}</small>
           </button>
-          {#if app.members[i]?.warn}<span class="warn" title="Bu numunede uyarı var"><Icon name="warn" size={15} /></span>{/if}
+          {#if app.members[i]?.warn}<span class="warn" title={t('Bu numunede uyarı var')}><Icon name="warn" size={15} /></span>{/if}
         </li>
       {/each}
     </ul>
   {:else if !app.isAverage}
-    <button class="btn" onclick={() => app.show(AVERAGE)}><Icon name="undo" size={16} /> Ortalamaya dön</button>
+    <button class="btn" onclick={() => app.show(AVERAGE)}><Icon name="undo" size={16} /> {t('Ortalamaya dön')}</button>
   {/if}
 </div>
 

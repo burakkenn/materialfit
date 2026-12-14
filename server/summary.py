@@ -10,6 +10,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from .i18n import t, tr
+
 HEAD_FILL = PatternFill("solid", fgColor="E7F5F2")
 SECTION_FILL = PatternFill("solid", fgColor="F1F3F5")
 BOLD = Font(bold=True)
@@ -51,6 +53,7 @@ class Summary:
     e_range: tuple[float, float] | None = None
     r2: float | None = None
     specimens: list[Specimen] = field(default_factory=list)
+    lang: str = "tr"  # of the labels and notes; `settings` values arrive already translated
 
 
 def _num(v, factor=1.0):
@@ -93,25 +96,27 @@ def _widths(ws, widths):
 
 
 def summary_xlsx(s: Summary, now: datetime | None = None) -> bytes:
+    w = s.lang
     wb = Workbook()
     ws = wb.active
-    ws.title = "Özet"
+    ws.title = t(w, "Özet")
     multi = len(s.specimens) > 1
     r = 1
-    ws.cell(row=r, column=1, value=f"{s.title or 'MaterialFit'} — MaterialFit sonuç özeti").font = Font(bold=True, size=13)
+    ws.cell(row=r, column=1, value=t(w, "{ad} — MaterialFit sonuç özeti", ad=s.title or "MaterialFit")).font = Font(bold=True, size=13)
     for c in range(1, 5):
         ws.cell(row=r, column=c).fill = HEAD_FILL
     r += 1
-    _put(ws, r, ["Tarih", (now or datetime.now()).strftime("%d.%m.%Y %H:%M")]); r += 1
-    files = s.files[0] if len(s.files) == 1 else f"{len(s.files)} dosya: " + ", ".join(s.files)
+    _put(ws, r, [t(w, "Tarih"), (now or datetime.now()).strftime("%Y-%m-%d %H:%M" if w == "en" else "%d.%m.%Y %H:%M")]); r += 1
+    files = s.files[0] if len(s.files) == 1 else t(w, "{n} dosya: {adlar}", n=len(s.files), adlar=", ".join(s.files))
     if multi:
-        files += f" ({sum(p.included for p in s.specimens)} numune ortalamada)"
-    _put(ws, r, ["Dosyalar", files]); r += 2
+        files += " " + t(w, "({n} numune ortalamada)", n=sum(p.included for p in s.specimens))
+    _put(ws, r, [t(w, "Dosyalar"), files]); r += 2
 
     # one specimen: ± is how much E / Rp0.2 move when the E window shifts a little (if computed)
     unc = {} if multi else {k: s.results.get(f"{k}_unc") for k in ("E", "rp02")
                             if s.results.get(f"{k}_unc") is not None}
-    _put(ws, r, ["Sonuç", "Ortalama" if multi else "Değer", "± sapma" if multi else ("±" if unc else ""), "Birim"],
+    _put(ws, r, [t(w, "Sonuç"), t(w, "Ortalama" if multi else "Değer"),
+                 t(w, "± sapma") if multi else ("±" if unc else ""), t(w, "Birim")],
          font=BOLD, fill=SECTION_FILL); r += 1
     for key, label, unit, factor, fmt in ROWS:
         v = _num(s.results.get(key), factor)
@@ -122,29 +127,29 @@ def summary_xlsx(s: Summary, now: datetime | None = None) -> bytes:
             pm = sd if sd is not None else "—"
         else:
             pm = _num(unc[key], factor) if key in unc else None
-        _put(ws, r, [label, v if v is not None else "—", pm, unit], fmt=fmt)
+        _put(ws, r, [t(w, label), v if v is not None else "—", pm, unit], fmt=fmt)
         r += 1
     if multi:
-        _put(ws, r, ["E aralığı / R² (E)", "her numunede ayrı: Numuneler sayfasında"]); r += 1
+        _put(ws, r, [t(w, "E aralığı / R² (E)"), t(w, "her numunede ayrı: Numuneler sayfasında")]); r += 1
     else:
-        _put(ws, r, ["E aralığı", _fmt_range(s.e_range)]); r += 1
+        _put(ws, r, [t(w, "E aralığı"), _fmt_range(s.e_range)]); r += 1
         _put(ws, r, ["R² (E)", _num(s.r2) if s.r2 is not None else "—"], fmt="0.0000"); r += 1
     r += 1
 
-    _put(ws, r, ["Ayarlar"], font=BOLD, fill=SECTION_FILL)
+    _put(ws, r, [t(w, "Ayarlar")], font=BOLD, fill=SECTION_FILL)
     for c in range(2, 5):
         ws.cell(row=r, column=c).fill = SECTION_FILL
     r += 1
     for label, value in s.settings:
-        _put(ws, r, [label, value]); r += 1
+        _put(ws, r, [t(w, label), value]); r += 1
     r += 1
 
-    _put(ws, r, ["Uyarılar ve notlar"], font=BOLD, fill=SECTION_FILL)
+    _put(ws, r, [t(w, "Uyarılar ve notlar")], font=BOLD, fill=SECTION_FILL)
     for c in range(2, 5):
         ws.cell(row=r, column=c).fill = SECTION_FILL
     r += 1
     for text in s.notes or ["—"]:
-        cell = ws.cell(row=r, column=1, value=text)
+        cell = ws.cell(row=r, column=1, value=tr(w, text))
         if s.notes:
             cell.font = WARN
         r += 1
@@ -155,20 +160,20 @@ def summary_xlsx(s: Summary, now: datetime | None = None) -> bytes:
                 c.alignment = Alignment(horizontal="right")
 
     if multi:
-        _specimen_sheet(wb.create_sheet("Numuneler"), s.specimens)
+        _specimen_sheet(wb.create_sheet(t(w, "Numuneler")), s.specimens, w)
 
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
 
 
-def _specimen_sheet(ws, specimens: list[Specimen]):
+def _specimen_sheet(ws, specimens: list[Specimen], w: str):
     with_a0 = any(p.A0 is not None for p in specimens)
-    head = ["Numune", "E (GPa)", "R² (E)", "E aralığı (MPa)", "Rp0.2 (MPa)", "UTS (MPa)",
-            "Uniform uzama (%)", "Kopma uzaması (%)", "Hollomon n"]
+    head = [t(w, "Numune"), "E (GPa)", "R² (E)", t(w, "E aralığı (MPa)"), "Rp0.2 (MPa)", "UTS (MPa)",
+            t(w, "Uniform uzama (%)"), t(w, "Kopma uzaması (%)"), "Hollomon n"]
     if with_a0:
         head.append("A₀ (mm²)")
-    head.append("Ortalamada")
+    head.append(t(w, "Ortalamada"))
     _put(ws, 1, head, font=BOLD, fill=SECTION_FILL)
     for i, p in enumerate(specimens, start=2):
         res = p.results or {}
@@ -180,7 +185,7 @@ def _specimen_sheet(ws, specimens: list[Specimen]):
         row = [("—" if v is None else v) for v in row]
         if with_a0:
             row.append("—" if p.A0 is None else float(p.A0))
-        row.append("hesaplanamadı" if p.error else ("evet" if p.included else "hayır"))
+        row.append(t(w, "hesaplanamadı" if p.error else "evet" if p.included else "hayır"))
         _put(ws, i, row)
         for col, fmt in zip(range(2, 10), ["0.0", "0.0000", None, "0", "0", "0.0", "0.0", "0.000"]):
             cell = ws.cell(row=i, column=col)

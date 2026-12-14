@@ -1,5 +1,6 @@
 import type { AnalyzeResult } from '../lib/api';
 import { mpa } from '../lib/format';
+import { t } from '../lib/i18n.svelte';
 import { axis, baseLayout, dot, leader, MONO, SANS, sdBand, withAlpha, type ChartColors } from './theme';
 
 export interface Figure { data: Record<string, any>[]; layout: Record<string, any> }
@@ -36,20 +37,20 @@ export function engFigure(result: AnalyzeResult, range: [number, number], c: Cha
   const eLine = [e0, eAt(top)];
   const eLineY = eLine.map((x) => E * (x / 100) + b);
   const others: Record<string, any>[] = (ch.others ?? []).map((o: any, i: number) =>
-    lines(o.strain.map((v: number) => v * 100), o.stress, 'Numuneler', withAlpha(c.muted, 0.45), 1, undefined,
+    lines(o.strain.map((v: number) => v * 100), o.stress, t('Numuneler'), withAlpha(c.muted, 0.45), 1, undefined,
       { showlegend: i === 0, legendgroup: 'others' }));
-  const main = { x: xs, y: ys, name: result.stats ? 'Ortalama' : 'Ölçüm', mode: 'lines', line: { color: c.s1, width: 2.5 }, hoverinfo: 'none' };
-  const data: Record<string, any>[] = [...others, ...sdBand(c, xs, ys, ch.eng.sd), main, lines(eLine, eLineY, 'E doğrusu', c.s3, 1.5, 'dash')];
+  const main = { x: xs, y: ys, name: result.stats ? t('Ortalama') : t('Ölçüm'), mode: 'lines', line: { color: c.s1, width: 2.5 }, hoverinfo: 'none' };
+  const data: Record<string, any>[] = [...others, ...sdBand(c, xs, ys, ch.eng.sd), main, lines(eLine, eLineY, t('E doğrusu'), c.s3, 1.5, 'dash')];
 
   let off: [number[], number[]] | null = null;
   if (yld) {
     const ox = [eAt(0) + 0.2, eAt(top) + 0.2];
     off = [ox, ox.map((x) => E * (x / 100 - 0.002) + b)];
-    data.push(lines(off[0], off[1], '%0,2 offset', c.s2, 1.5, 'dot'));
+    data.push(lines(off[0], off[1], t('%0,2 offset'), c.s2, 1.5, 'dot'));
   }
   const pts = brittle ? [{ x: uts.strain * 100, y: uts.stress, t: 'UTS' }]
-    : [{ x: yld.strain * 100, y: yld.stress, t: 'Rp0,2' }, { x: uts.strain * 100, y: uts.stress, t: 'UTS' }];
-  data.push({ x: pts.map((p) => p.x), y: pts.map((p) => p.y), name: brittle ? 'UTS' : 'Rp0,2 / UTS', mode: 'markers',
+    : [{ x: yld.strain * 100, y: yld.stress, t: 'Rp0.2' }, { x: uts.strain * 100, y: uts.stress, t: 'UTS' }];
+  data.push({ x: pts.map((p) => p.x), y: pts.map((p) => p.y), name: brittle ? 'UTS' : 'Rp0.2 / UTS', mode: 'markers',
     marker: dot(c), hoverinfo: 'none', showlegend: false });
 
   // Inset: elastic region, strain <= 3 x Rp strain (1 % when brittle).
@@ -57,7 +58,7 @@ export function engFigure(result: AnalyzeResult, range: [number, number], c: Cha
   const zx: number[] = [], zy: number[] = [];
   xs.forEach((x, i) => { if (x <= zoomMax) { zx.push(x); zy.push(ys[i]); } });
   const zTop = yld ? 1.2 * yld.stress : Math.max(...zy, 1) * 1.1;
-  const inset = (t: Record<string, any>) => ({ ...t, xaxis: 'x2', yaxis: 'y2', showlegend: false, hoverinfo: 'skip' });
+  const inset = (trace: Record<string, any>) => ({ ...trace, xaxis: 'x2', yaxis: 'y2', showlegend: false, hoverinfo: 'skip' });
   data.push(
     inset(lines(zx, zy, '', c.s1, 2.5, undefined)),
     inset(lines(eLine, eLineY, '', c.s3, 1.2, 'dash')),
@@ -66,8 +67,8 @@ export function engFigure(result: AnalyzeResult, range: [number, number], c: Cha
   if (yld) data.push(inset({ x: [yld.strain * 100], y: [yld.stress], mode: 'markers', marker: dot(c, 8) }));
 
   const layout = baseLayout(c);
-  layout.xaxis = axis(c, 'Mühendislik gerinimi, %', false, { range: [0, Math.max(...[xs, ...others.map((o) => o.x)].map((x) => Math.max(...x)), 0.1) * 1.03] });
-  layout.yaxis = axis(c, 'Gerilme, MPa', true, { range: [0, Math.max(uts.stress, ...others.map((o) => Math.max(...o.y))) * 1.15] });
+  layout.xaxis = axis(c, t('Mühendislik gerinimi, %'), false, { range: [0, Math.max(...[xs, ...others.map((o) => o.x)].map((x) => Math.max(...x)), 0.1) * 1.03] });
+  layout.yaxis = axis(c, t('Gerilme, MPa'), true, { range: [0, Math.max(uts.stress, ...others.map((o) => Math.max(...o.y))) * 1.15] });
   const ia = (o: Record<string, any>) => ({ showgrid: false, zeroline: false, showline: true, linecolor: c.axis, mirror: true,
     tickfont: { family: MONO, size: 10, color: c.muted }, ticks: '', fixedrange: true, ...o });
   layout.xaxis2 = ia({ domain: INSET.x, anchor: 'y2', range: [0, zoomMax] });
@@ -85,11 +86,11 @@ export function engFigure(result: AnalyzeResult, range: [number, number], c: Cha
   }
   layout.annotations = [
     ...(st !== null ? [{ x: st * 100, y: 1, xref: 'x', yref: 'paper', yanchor: 'bottom', showarrow: false,
-      text: 'ekstensometre bitti → makine uzaması', font: { family: SANS, size: 11, color: c.muted } }] : []),
-    ...(yld ? [leader(c, yld.strain * 100, yld.stress, `Rp0,2 ${mpa(yld.stress)} MPa`, 70, 40)] : []),
+      text: t('ekstensometre bitti → makine uzaması'), font: { family: SANS, size: 11, color: c.muted } }] : []),
+    ...(yld ? [leader(c, yld.strain * 100, yld.stress, `${t('Rp0,2')} ${mpa(yld.stress)} MPa`, 70, 40)] : []),
     leader(c, uts.strain * 100, uts.stress, `UTS ${mpa(uts.stress)} MPa`, 0, -36),
     { xref: 'paper', yref: 'paper', x: 0.545, y: 0.525, xanchor: 'left', yanchor: 'top', showarrow: false,
-      text: 'Yakın görünüm · elastik bölge', font: { family: SANS, size: 11, color: c.muted } },
+      text: t('Yakın görünüm · elastik bölge'), font: { family: SANS, size: 11, color: c.muted } },
   ];
   return { data, layout };
 }

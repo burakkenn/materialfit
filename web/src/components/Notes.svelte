@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import { tr } from '../lib/i18n.svelte';
   import { app } from '../lib/store.svelte';
 
   const notes = $derived((app.result?.notes ?? []).filter((n) => n.area === 'genel'));
@@ -10,7 +11,7 @@
     {#each notes as n}
       <p class:warn={n.kind === 'uyarı'} class:info={n.kind === 'bilgi'}>
         <Icon name={n.kind === 'uyarı' ? 'warn' : 'info'} size={16} />
-        <span>{n.text}</span>
+        <span>{tr(n.text)}</span>
       </p>
     {/each}
   </div>

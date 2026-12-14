@@ -1,5 +1,6 @@
 /** Recent works kept in the browser, so a page reload (or a later visit) reopens them. */
 import type { LoadInfo, Mode } from './api';
+import { lang, t } from './i18n.svelte';
 
 export interface SavedSpecimen {
   info: LoadInfo;
@@ -82,10 +83,10 @@ export function workLabel(w: Work): { title: string; sub: string } {
   const names = w.specimens.map((s) => s.info.name);
   const files = names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0];
   const own = w.specimens[0].own;
-  const mode = own.mode === 'force_extension' ? 'Kuvvet–Uzama' : 'Gerilme–Birim şekil';
+  const mode = own.mode === 'force_extension' ? t('Kuvvet–Uzama') : t('Gerilme–Birim şekil');
   const parts = [mode];
-  if (names.length > 1) parts.push(`${names.length} numune`);
-  else if (own.mode === 'force_extension' && own.A0 !== null) parts.push(`A₀ ${String(own.A0).replace('.', ',')} mm²`);
+  if (names.length > 1) parts.push(t('{n} numune', { n: names.length }));
+  else if (own.mode === 'force_extension' && own.A0 !== null) parts.push(`A₀ ${lang() === 'en' ? own.A0 : String(own.A0).replace('.', ',')} mm²`);
   return w.title
     ? { title: w.title, sub: [files, ...parts].join(' · ') }
     : { title: files, sub: parts.join(' · ') };
@@ -93,12 +94,12 @@ export function workLabel(w: Work): { title: string; sub: string } {
 
 export function ago(then: number, now = Date.now()): string {
   const min = Math.floor((now - then) / 60000);
-  if (min < 1) return 'az önce';
-  if (min < 60) return `${min} dk önce`;
+  if (min < 1) return t('az önce');
+  if (min < 60) return t('{n} dk önce', { n: min });
   const h = Math.floor(min / 60);
-  if (h < 24) return `${h} sa önce`;
+  if (h < 24) return t('{n} sa önce', { n: h });
   const d = Math.floor(h / 24);
-  return d === 1 ? 'dün' : `${d} gün önce`;
+  return d === 1 ? t('dün') : t('{n} gün önce', { n: d });
 }
 
 export function newId(): string {

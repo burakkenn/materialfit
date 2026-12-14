@@ -73,7 +73,14 @@ def window_args(edge: Path, url: str, profile: Path) -> list[str]:
 
 
 def message(text: str) -> None:
+    """A small window; in the language the user chose in the app."""
     import ctypes
+    try:
+        sys.path.insert(0, str(ROOT))
+        from server import i18n, settings
+        text = i18n.tr(settings.load(DATA / "settings.json")["lang"], text)
+    except Exception:  # noqa: BLE001 — the message itself matters more than its language
+        pass
     ctypes.windll.user32.MessageBoxW(None, text, "MaterialFit", 0x10)
 
 

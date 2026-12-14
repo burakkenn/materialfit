@@ -14,9 +14,9 @@ def test_health(tmp_path):
 
 def test_settings_default_put_get(tmp_path):
     c = make_client(tmp_path)
-    assert c.get("/api/settings").json() == {"theme": "light"}
-    assert c.put("/api/settings", json={"theme": "dark"}).json() == {"theme": "dark"}
-    assert c.get("/api/settings").json() == {"theme": "dark"}
+    assert c.get("/api/settings").json() == {"theme": "light", "lang": "tr"}
+    assert c.put("/api/settings", json={"theme": "dark"}).json() == {"theme": "dark", "lang": "tr"}
+    assert c.get("/api/settings").json() == {"theme": "dark", "lang": "tr"}
 
 
 def test_settings_invalid_theme(tmp_path):
@@ -25,7 +25,21 @@ def test_settings_invalid_theme(tmp_path):
 
 def test_settings_corrupt_file(tmp_path):
     (tmp_path / "s.json").write_text("{not json", encoding="utf-8")
-    assert make_client(tmp_path).get("/api/settings").json() == {"theme": "light"}
+    assert make_client(tmp_path).get("/api/settings").json() == {"theme": "light", "lang": "tr"}
+
+
+def test_language_and_theme_do_not_overwrite_each_other(tmp_path):
+    c = make_client(tmp_path)
+    c.put("/api/settings", json={"theme": "dark"})
+    assert c.put("/api/settings", json={"lang": "en"}).json() == {"theme": "dark", "lang": "en"}
+    c.put("/api/settings", json={"theme": "light"})
+    assert make_client(tmp_path).get("/api/settings").json() == {"theme": "light", "lang": "en"}  # after a restart
+    assert c.put("/api/settings", json={"lang": "de"}).status_code == 422
+
+
+def test_settings_file_from_before_the_language_option(tmp_path):
+    (tmp_path / "s.json").write_text('{"theme": "dark"}', encoding="utf-8")
+    assert make_client(tmp_path).get("/api/settings").json() == {"theme": "dark", "lang": "tr"}
 
 
 def test_sample(tmp_path):

@@ -10,10 +10,11 @@
   import { app } from './lib/store.svelte';
   import Icon from './components/Icon.svelte';
   import { num } from './lib/format';
-  import { loadTheme, type Theme } from './lib/theme';
+  import { rich, showLang, t } from './lib/i18n.svelte';
+  import { loadSettings, type Theme } from './lib/theme';
 
   let theme: Theme = $state('light');
-  loadTheme().then((t) => (theme = t));
+  loadSettings().then((s) => { theme = s.theme; showLang(s.lang); });
   void app.restore(); // reopens the work that was open before the page was reloaded
 
   const res = $derived(app.result);
@@ -31,10 +32,12 @@
           <section class="card pad enter fixed" style="--i:0">
             <span class="ic"><Icon name="info" size={18} /></span>
             <div>
-              <b>E sabit: {num(app.inputs.E_fixed, 1)} GPa.</b> E aralığı kullanılmıyor; E doğrusu verinin başına bu eğimle oturtuldu, Rp0.2 buna göre bulundu.
+              {@html rich(t('**E sabit: {E} GPa.** E aralığı kullanılmıyor; E doğrusu verinin başına bu eğimle oturtuldu, Rp0.2 buna göre bulundu.',
+                { E: num(app.inputs.E_fixed, 1) }))}
               {#if res?.results.E_measured}
                 {@const m = res.results.E_measured / 1000}
-                <p class="sub">Veriden ölçülen E (karşılaştırma için): {num(m, 1)} GPa · Fark %{num(Math.abs((m - app.inputs.E_fixed) / app.inputs.E_fixed * 100), 0)}</p>
+                <p class="sub">{t('Veriden ölçülen E (karşılaştırma için): {E} GPa · Fark %{v}',
+                  { E: num(m, 1), v: num(Math.abs((m - app.inputs.E_fixed) / app.inputs.E_fixed * 100), 0) })}</p>
               {/if}
             </div>
           </section>
