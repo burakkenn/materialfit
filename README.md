@@ -29,9 +29,10 @@ element analysis input (ANSYS)
 
 **Built with:** Python (NumPy, SciPy, pandas, FastAPI) · Svelte / TypeScript · automated tests on GitHub Actions
 
-**About:** a personal project by [burakkenn](https://github.com/burakkenn), Metallurgical and Materials Engineering
-student at Istanbul Technical University (İTÜ). Its companion project, [SimLink](https://github.com/burakkenn/simlink),
-runs the simulations in ANSYS from Python.
+**About:** a personal project by [Burak Can](https://github.com/burakkenn), Metallurgical and Materials Engineering
+student at Istanbul Technical University (İTÜ). I defined the engineering requirements and checked the results; the code
+was written with AI assistance (Claude). The companion project, [SimLink](https://github.com/burakkenn/simlink), runs
+the simulations in ANSYS from Python.
 
 ---
 
