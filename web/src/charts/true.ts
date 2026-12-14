@@ -8,12 +8,16 @@ export function trueFigure(result: AnalyzeResult, c: ChartColors): Figure {
   const d = result.charts.true;
   const data: Record<string, any>[] = [
     ...sdBand(c, d.eps_p, d.sigma_p, d.sd),
-    { x: d.eps_p, y: d.sigma_p, name: result.stats ? t('Ortalama') : t('Ölçüm'), mode: 'lines', line: { color: c.s1, width: 2.5 }, hoverinfo: 'none' },
+    { x: d.eps_p, y: d.sigma_p, name: result.stats ? t('Ortalama') : t('Deneyden türetilen'), mode: 'lines', line: { color: c.s1, width: 2.5 }, hoverinfo: 'none' },
   ];
+  const modelName = (m: string) => {
+    const name = m.charAt(0).toUpperCase() + m.slice(1);
+    return result.stats ? t('{model} (ortalama eğriye)', { model: name }) : name;
+  };
   const styles = [[c.s2, 'dash'], [c.s3, 'dot']];
   (result.charts.models ?? []).forEach((m: any, i: number) => {
     const [color, dash] = styles[i % styles.length];
-    data.push({ x: m.x, y: m.y, name: m.model.charAt(0).toUpperCase() + m.model.slice(1), mode: 'lines', line: { color, width: 1.5, dash }, hoverinfo: 'none' });
+    data.push({ x: m.x, y: m.y, name: modelName(m.model), mode: 'lines', line: { color, width: 1.5, dash }, hoverinfo: 'none' });
   });
   const layout = baseLayout(c);
   layout.xaxis = axis(c, t('Gerçek plastik gerinim, εp (–)'), false);

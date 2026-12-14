@@ -10,19 +10,20 @@ COLS = ["Plastic Strain [-]", "Stress [MPa]"]
 def multilinear_table(eps_p, sigma, max_points: int = 25, extra=None) -> pd.DataFrame:
     """Resample to <= max_points, denser near yield; strictly increasing (ANSYS requires it).
 
-    extra: optional (eps, sigma) of the past-UTS extension, appended as "tahmin" rows.
+    extra: optional (eps, sigma) of the past-UTS extension, appended as "tahmin" rows. The first row is
+    the yield anchor (Rp0.2 or ReL at zero plastic strain), the others come from the test.
     The "Kaynak" column is for display only; CSV/APDL use the first two columns.
     """
     e, s = np.asarray(eps_p, float), np.asarray(sigma, float)
     pos = e[e > 0]
     if len(pos) == 0:
-        rows = [(0.0, float(s[0]), "ölçüldü")]
+        rows = [(0.0, float(s[0]), "akma başlangıcı")]
     else:
         if len(pos) <= max_points - 1:
             targets = pos
         else:
             targets = np.geomspace(pos[0], pos[-1], max_points - 1)
-        rows = [(0.0, float(s[0]), "ölçüldü")] + [(float(t), float(np.interp(t, e, s)), "ölçüldü")
+        rows = [(0.0, float(s[0]), "akma başlangıcı")] + [(float(t), float(np.interp(t, e, s)), "deneyden")
                                                   for t in targets]
     if extra is not None:
         rows += [(float(a), float(b), "tahmin") for a, b in zip(*extra)]
@@ -42,7 +43,7 @@ def apdl_snippet(E: float, nu: float, table: pd.DataFrame, mat_id: int = 1) -> s
     lines = [
         "! Units: N, mm, MPa",
         f"MP,EX,{mat_id},{E:.6g}",
-        f"MP,PRXY,{mat_id},{nu:g}",
+        f"MP,PRXY,{mat_id},{nu:.15g}",
     ]
     if len(table) == 0:  # brittle: elastic only
         return "\n".join(lines)

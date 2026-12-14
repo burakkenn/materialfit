@@ -63,7 +63,8 @@ const specimensOf = (info: LoadInfo): LoadInfo[] => [info, ...(info.more ?? [])]
 
 function toError(e: unknown): ErrorField {
   if (e instanceof api.ApiError) return { message: e.message, field: e.field };
-  return { message: e instanceof Error ? e.message : 'Beklenmeyen hata.', field: 'genel' };
+  console.error(e); // a bug, not a message for the user
+  return { message: 'Beklenmeyen hata.', field: 'genel' };
 }
 
 export class AppState {
@@ -87,6 +88,7 @@ export class AppState {
   /** Shown once when the last work could not be reopened. */
   notice = $state<string | null>(null);
   seq = 0;
+  private failed = $state(false);
   private workId: string | null = null;
   private kv: KV | null;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -97,6 +99,12 @@ export class AppState {
   }
 
   get multi(): boolean { return this.specimens.length > 1; }
+  /** The last calculation failed, so the results on screen belong to earlier inputs. */
+  get stale(): boolean { return this.failed && this.result !== null; }
+  /** Average screen: the specimens do not share this input. */
+  mixed(k: keyof OwnInputs): boolean {
+    return this.isAverage && this.specimens.some((s) => s.own[k] !== this.specimens[0].own[k]);
+  }
   get isAverage(): boolean { return this.multi && this.view === AVERAGE; }
 
   request(): Req | null {
@@ -190,6 +198,7 @@ export class AppState {
       const r = await api.analyze(req);
       if (mine !== this.seq) return;
       this.result = r;
+      this.failed = false;
       if (r.members) this.members = r.members;
       else if (this.multi && this.members[this.view]) {
         this.members[this.view] = { E: r.results.E, uts: r.results.uts, error: null,
@@ -200,6 +209,7 @@ export class AppState {
     } catch (e) {
       if (mine !== this.seq) return;
       this.error = toError(e); // previous result stays
+      this.failed = true;
     }
     if (mine === this.seq) {
       this.busy = false;
@@ -247,7 +257,7 @@ export class AppState {
       own: { mode: i.mode, x_col: i.x_col, y_col: i.y_col, A0: i.A0, L0: i.L0, range: i.range ? [...i.range] : null, x2_col: i.x2_col },
     }];
     if (base.length + files.length > MAX_FILES) {
-      this.error = { message: `En fazla ${MAX_FILES} numune olabilir (şu an ${base.length}).`, field: 'file' };
+      this.error = { message: `En fazla ${Math.max(0, MAX_FILES - base.length)} dosya daha ekleyebilirsin (şu an ${base.length} numune var).`, field: 'file' };
       return;
     }
     const mine = ++this.loadSeq;

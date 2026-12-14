@@ -39,5 +39,5 @@ def test_api_single_average_and_summary(tmp_path):
     assert avg["E_unc"] is None and avg["rp02_unc"] is None
     from tests.test_summary import sheet_rows
     rows = sheet_rows(c.post("/api/export/summary", json=sample_req(c)).content, "Özet")
-    assert rows["Sonuç"][1] == "±"
+    assert rows["Sonuç"][1] == "± duyarlılık"
     assert rows["E"][1] == pytest.approx(r["E_unc"] / 1000)

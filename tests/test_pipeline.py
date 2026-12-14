@@ -76,7 +76,7 @@ def test_default_extension_reaches_large_strain():
     assert tab[-1, 0] >= 1.0
     assert np.all(np.diff(tab[:, 0]) > 0) and np.all(np.diff(tab[:, 1]) > 0)
     assert 0 < src.count("tahmin") <= 10
-    assert src[0] == "ölçüldü"
+    assert src[0] == "akma başlangıcı" and src[1] == "deneyden"
 
 
 def test_csv_and_apdl_stay_two_columns():

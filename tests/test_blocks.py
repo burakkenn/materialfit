@@ -106,7 +106,7 @@ def test_internal_error_is_readable(tmp_path, monkeypatch):
     assert r.status_code == 422
     msg = r.json()["error"]["message"]
     assert msg.startswith("Bu veriyle hesap yapılamadı")
-    assert "SVD" in msg
+    assert "SVD" not in msg  # the raw text only goes to the log
 
 
 def test_average_skips_a_specimen_that_crashes(tmp_path, monkeypatch):

@@ -10,14 +10,14 @@ export function extFigure(result: AnalyzeResult, c: ChartColors): Figure | null 
   if (!x) return null;
   const m = result.charts.true;
   const data: Record<string, any>[] = [
-    { x: m.eps_p, y: m.sigma_p, name: result.stats ? t('Ortalama') : t('Ölçüm'), mode: 'lines', line: { color: c.s1, width: 2.5 }, hoverinfo: 'none' },
+    { x: m.eps_p, y: m.sigma_p, name: result.stats ? t('Ortalama') : t('Deneyden türetilen'), mode: 'lines', line: { color: c.s1, width: 2.5 }, hoverinfo: 'none' },
     { x: x.x, y: x.swift, name: 'Swift', mode: 'lines', line: { color: c.s2, width: 1.2 }, opacity: 0.45, hoverinfo: 'none' },
     { x: x.x, y: x.voce, name: 'Voce', mode: 'lines', line: { color: c.s3, width: 1.2 }, opacity: 0.45, hoverinfo: 'none' },
     { x: x.x, y: x.used, name: t('Kullanılan (α = {a})', { a: num(x.alpha, 2) }), mode: 'lines',
       line: { color: c.s1, width: 2.5, dash: 'dash' }, hoverinfo: 'none' },
   ];
   if (x.fracture) {
-    data.push({ x: [x.fracture[0]], y: [x.fracture[1]], name: t('Kopma'), mode: 'markers', marker: dot(c), hoverinfo: 'none' });
+    data.push({ x: [x.fracture[0]], y: [x.fracture[1]], name: t("Kopma (Z'den tahmin)"), mode: 'markers', marker: dot(c), hoverinfo: 'none' });
   }
   const layout = baseLayout(c);
   layout.xaxis = axis(c, t('Gerçek plastik gerinim, εp (–)'), false);

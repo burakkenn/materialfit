@@ -93,6 +93,13 @@ def average(items: list[Analysis], names: list[str], nu: float = 0.3,
     if uts_sd is not None and uts_sd > MAX_UTS_CV * uts:
         warnings.append(Note("Numunelerin çekme dayanımı birbirinden çok farklı. Hepsi aynı malzeme mi, "
                              "sütunlar ve A₀ doğru mu?"))
+    open_ends = sum(a.open_end for a in items)
+    if open_ends:
+        warnings.append(Note(f"{open_ends} numunenin kaydı yük düşmeden bitiyor; ortalama UTS ve uzamalar olduğundan düşük olabilir."))
+    corrected = sum(a.compliance for a in items)
+    if corrected:
+        warnings.append(Note(f"{corrected} numunede makine ve çenelerin esnemesi gerinimden çıkarıldı (makine esnekliği "
+                             "düzeltmesi).", "bilgi"))
     E = st["E"][0]
     el = ElasticResult(E=E, intercept=0.0, r2=float("nan"),
                        stress_range=tuple(np.mean([a.elastic.stress_range for a in items], axis=0)))
@@ -106,13 +113,17 @@ def average(items: list[Analysis], names: list[str], nu: float = 0.3,
     # a specimen needs at least one point past yield to have a hardening curve
     ductile = [(a, n) for a, n in zip(items, names) if a.yld is not None and len(a.eps_p) > 1]
     if not ductile:
-        warnings.append(Note("Numuneler %0,2 akma noktasına ulaşmadan koptu (gevrek davranış). Akma dayanımı ve "
-                             "plastisite tablosu yok; ANSYS'te sadece E ve ν kullan."))
+        warnings.append(Note("Bu kayıtlardan pekleşme eğrisi oluşturulamadı: eğriler %0,2 offset doğrusunu kesmiyor ya da sonrasında "
+                             "yeterli veri yok. Plastisite tablosu oluşturulmadı; ANSYS için yalnızca E ve ν var."))
         return Average(Analysis(**common, yld=None, eps_p=np.array([]), sigma_p=np.array([]), hollomon=None,
                                 ludwik=None, table=pd.DataFrame(columns=COLS + ["Kaynak"])), st, uts_strain, eng_sd)
     if len(ductile) < len(items):
-        warnings.append(Note(f"{len(items) - len(ductile)} numune gevrek koptu; akma ortalamasına ve "
-                             "ANSYS tablosuna girmedi."))
+        no_yield = sum(a.yld is None for a in items)
+        if no_yield:
+            warnings.append(Note(f"{no_yield} numunede Rp0,2 belirlenemedi; akma ortalamasına ve ANSYS tablosuna girmedi."))
+        if len(items) - len(ductile) - no_yield:
+            warnings.append(Note(f"{len(items) - len(ductile) - no_yield} numunede pekleşme eğrisi için yeterli veri yok; "
+                                 "ANSYS tablosuna girmedi, Rp0,2 değeri ortalamada."))
     plastic = [a for a, _ in ductile]
     ends = [a.eps_p[-1] for a in plastic]
     k = int(np.argmin(ends))

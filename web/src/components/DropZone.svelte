@@ -92,7 +92,7 @@
           </li>
         {/each}
       </ul>
-      <p class="foot"><Icon name="clock" size={14} /> {t('Sayfayı yenilersen son çalışman kaldığı yerden kendiliğinden geri açılır.')}</p>
+      <p class="foot"><Icon name="clock" size={14} /> {t('Kaldığın yerden devam etmek için bir çalışma seç. Çalışma açıkken sayfayı yenilersen kendiliğinden geri açılır.')}</p>
     </section>
   {/if}
 {/if}

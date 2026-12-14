@@ -1,6 +1,7 @@
 """FastAPI app for the MaterialFit UI."""
 from __future__ import annotations
 
+import logging
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -27,6 +28,7 @@ from .serialize import analysis_json, average_json, member_json
 from .summary import Specimen as SummarySpecimen
 from .summary import Summary, summary_xlsx
 
+log = logging.getLogger("uvicorn.error")  # ends up in server.log
 REPO = Path(__file__).resolve().parent.parent
 SAMPLE_PATH = REPO / "samples" / "ornek_celik.csv"
 SAMPLE_DEFAULTS = {"A0": 78.5, "L0": 50}
@@ -87,22 +89,38 @@ MODE_LABEL = {"stress_strain": "Gerilme–Gerinim", "force_extension": "Kuvvet�
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-def _settings(mode, x_col, y_col, x2_col, A0, L0, body, manual_range) -> list[tuple[str, object]]:
+ALPHA_FROM = {"varsayılan": "varsayılan", "kullanıcı": "elle", "Z": "Z'den"}
+
+
+def _blend(ext: dict | None, body) -> list[tuple[str, object]]:
+    """Z and the α that was really used, with where it came from."""
+    w, rows = body.lang, []
+    used = ext is not None and ext["alpha_source"] == "Z"
+    if body.z_pct is not None:
+        rows.append(("Z (%)" if used else "Z (%, kullanılmadı)", body.z_pct))
+    if ext is not None:
+        how = {"clipped": "Z'ye göre sınırlandı", "undetermined": "varsayılan"}.get(ext["alpha_status"]) if used else None
+        rows += [("α (Swift payı)", ext["alpha"]), ("α kaynağı", t(w, how or ALPHA_FROM[ext["alpha_source"]]))]
+    return rows
+
+
+def _range_choice(source: str, manual: str, lang: str) -> str:
+    return {"fixed": t(lang, "kullanılmadı (E sabit)"), "unload": t(lang, "kullanılmadı (E boşaltma eğimlerinden)")}.get(source, manual)
+
+
+def _settings(mode, x_col, y_col, x2_col, A0, L0, body, manual_range, data) -> list[tuple[str, object]]:
     """Setting names are translated when the workbook is written; the values here are already in body.lang."""
     w = body.lang
-    rows = [("Veri türü", t(w, MODE_LABEL[mode])), ("X sütunu", x_col), ("Y sütunu", y_col)]
+    rows = [("Veri türü", t(w, MODE_LABEL.get(mode, mode))), ("X sütunu", x_col), ("Y sütunu", y_col)]
     if x2_col:
         rows.append(("Devam sütunu", column(w, x2_col)))
-    if mode == "force_extension":
+    if mode != "stress_strain":
         rows += [("A₀ (mm²)", "—" if A0 is None else A0), ("L₀ (mm)", "—" if L0 is None else L0)]
     rows.append(("ν", body.nu))
     if body.E_fixed is not None:
         rows.append(("E sabit (GPa, elle girildi)", body.E_fixed / 1000))
-    if body.z_pct:
-        rows.append(("Z (%)", body.z_pct))
-    if body.alpha is not None:
-        rows.append(("α (Swift payı)", body.alpha))
-    rows.append(("E hesap aralığı seçimi", t(w, "kullanılmadı (E sabit)") if body.E_fixed is not None else manual_range))
+    rows += _blend(data["charts"]["ext"], body)
+    rows.append(("E hesap aralığı seçimi", _range_choice(data["results"]["E_source"], manual_range, w)))
     return rows
 
 
@@ -127,8 +145,9 @@ def single_summary(body: SummaryIn) -> Summary:
         title=body.title.strip(), files=[store.get(body.file_id).name], results=data["results"],
         settings=_settings(body.mode, _col(body.lang, body.file_id, body.x_col),
                            _col(body.lang, body.file_id, body.y_col), body.x2_col, body.A0, body.L0, body,
-                           t(body.lang, "elle" if body.range else "otomatik")) + _measured(data),
-        notes=_notes(data), e_range=tuple(a.elastic.stress_range), r2=a.elastic.r2, lang=body.lang)
+                           t(body.lang, "elle" if body.range else "otomatik"), data) + _measured(data),
+        notes=_notes(data), e_range=tuple(a.elastic.stress_range), r2=a.elastic.r2, lang=body.lang,
+        placed=a.e_source != "fit")
 
 
 def average_summary(body: AverageSummaryIn) -> Summary:
@@ -144,19 +163,20 @@ def average_summary(body: AverageSummaryIn) -> Summary:
         a = analyze_specimen(s.file_id, s.mode, s.x_col, s.y_col, s.A0, s.L0, s.range, s.x2_col, body.E_fixed)
         specimens.append(SummarySpecimen(
             name, s.included, analysis_json(a, a.elastic.stress_range)["results"],
-            e_range=tuple(a.elastic.stress_range), A0=s.A0 if s.mode == "force_extension" else None))
+            e_range=tuple(a.elastic.stress_range), A0=s.A0 if s.mode == "force_extension" else None,
+            L0=s.L0 if s.mode == "force_extension" else None, mode=MODE_LABEL[s.mode]))
     files = list(dict.fromkeys(store.get(s.file_id).name.split(" #")[0] for s in body.specimens))
     same = lambda k: len({getattr(s, k) for s in body.specimens}) == 1  # noqa: E731
     varies = t(body.lang, "numuneye göre")
     manual = sum(s.range is not None for s in body.specimens)
     return Summary(
         title=body.title.strip(), files=files, results=data["results"], sd=data["stats"]["sd"],
-        settings=_settings(first.mode, column(body.lang, first.x_col) if same("x_col") else varies,
-                           column(body.lang, first.y_col) if same("y_col") else varies, first.x2_col if same("x2_col") else None,
+        settings=_settings(first.mode if same("mode") else "numuneye göre", column(body.lang, first.x_col) if same("x_col") else varies,
+                           column(body.lang, first.y_col) if same("y_col") else varies, first.x2_col if same("x2_col") else varies,
                            first.A0 if same("A0") else t(body.lang, "numuneye göre (Numuneler sayfası)"),
                            first.L0 if same("L0") else varies, body,
-                           t(body.lang, "otomatik") if not manual else t(body.lang, "{n} numunede elle", n=manual)) + _measured(data),
-        notes=_notes(data), specimens=specimens, lang=body.lang)
+                           t(body.lang, "otomatik") if not manual else t(body.lang, "{n} numunede elle", n=manual), data) + _measured(data),
+        notes=_notes(data), specimens=specimens, lang=body.lang, placed=body.E_fixed is not None)
 
 
 def xlsx_response(s: Summary) -> Response:
@@ -217,7 +237,8 @@ def describe(df, name: str, is_sample: bool) -> dict:
 
 def readable(exc: Exception) -> InputError:
     """An unexpected numeric failure (e.g. LinAlgError) as a message the user can act on."""
-    return InputError(f"Bu veriyle hesap yapılamadı (iç hata: {type(exc).__name__}: {exc}). "
+    log.error("analysis failed", exc_info=exc)
+    return InputError("Bu veriyle hesap yapılamadı. "
                       "Sütun seçimini, veri türünü ve E hesap aralığını kontrol et.", "genel")
 
 
@@ -245,7 +266,11 @@ def _run_analysis(body: AnalyzeIn):
 
 
 def z_fraction(body) -> float | None:
-    return body.z_pct / 100 if body.z_pct is not None and body.z_pct > 0 else None
+    if body.z_pct is None:
+        return None
+    if not 0 < body.z_pct < 100:
+        raise InputError("Z 0 ile 100 arasında olmalı.", "Z")
+    return body.z_pct / 100
 
 
 @lru_cache(maxsize=128)
@@ -289,7 +314,7 @@ def run_average(body: AverageIn):
 def csv_response(a) -> Response:
     if len(a.table) == 0:
         return error_response(
-            409, "Gevrek malzeme: plastisite tablosu yok, ANSYS'te sadece E ve ν gir.", "genel")
+            409, "Plastisite tablosu yok: Rp0,2 ya da pekleşme eğrisi belirlenemedi. ANSYS'te yalnızca E ve ν gir.", "genel")
     return Response(workbench_csv(a.table), media_type="text/csv",
                     headers={"Content-Disposition": 'attachment; filename="materialfit_ansys.csv"'})
 
@@ -311,7 +336,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None) 
 
     @app.exception_handler(Exception)
     async def _unexpected(_: Request, exc: Exception):
-        return error_response(500, f"Beklenmeyen hata: {exc}", "genel")
+        log.error("unexpected error", exc_info=exc)
+        return error_response(500, "Beklenmeyen hata.", "genel")
 
     @app.get("/api/health")
     def health():

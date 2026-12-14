@@ -44,7 +44,7 @@ describe('translations are complete', () => {
 });
 
 /** Sentences the store and the API build in Turkish; the screen passes them through tr(…). */
-const LATER = ['En fazla ${MAX_FILES}', 'Okunamadı: ${', 'açılamadı: dosyası artık yok', 'Sunucu hatası (${'];
+const LATER = ['En fazla ${MAX_FILES}', 'En fazla ${Math.max', 'Okunamadı: ${', 'açılamadı: dosyası artık yok', 'Sunucu hatası (${'];
 
 describe('tr', () => {
   it('translates finished sentences in both directions of nesting', () => {
@@ -52,7 +52,7 @@ describe('tr', () => {
     expect(tr('Hollomon modeli eğriye uydurulamadı: Hollomon için yeterli plastik veri yok.'))
       .toBe('The Hollomon model could not be fitted: Not enough plastic data for the Hollomon fit.');
     expect(tr('En fazla 30 dosya birlikte yüklenebilir.')).toBe('You can upload up to 30 files at once.');
-    expect(tr('En fazla 30 numune olabilir (şu an 4).')).toBe('The maximum is 30 specimens (currently 4).');
+    expect(tr('En fazla 26 dosya daha ekleyebilirsin (şu an 4 numune var).')).toBe('You can add up to 26 more files (currently 4 specimens).');
     expect(tr('Okunamadı: a.csv, b.csv')).toBe('Could not be read: a.csv, b.csv');
     expect(tr('"B1" açılamadı: dosyası artık yok, tekrar yükle.'))
       .toBe('"B1" could not be opened: its file is no longer available. Upload it again.');

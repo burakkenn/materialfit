@@ -32,9 +32,13 @@
           <section class="card pad enter fixed" style="--i:0">
             <span class="ic"><Icon name="info" size={18} /></span>
             <div>
-              {@html rich(t('**E sabit: {E} GPa.** E hesap aralığı kullanılmıyor; E doğrusu bu eğimle eğrinin ilk yükleme bölümüne oturtuldu, Rp0,2 buna göre bulundu.',
-                { E: num(app.inputs.E_fixed, 1) }))}
-              {#if res?.results.E_measured}
+              {#if app.stale}
+                {t('Hesap güncellenemedi. Sonuçlar önceki geçerli girdilere ait.')}
+              {:else}
+                {@html rich(t('**E sabit: {E} GPa.** E veriden hesaplanmaz; E doğrusu bu eğimle eğrinin ilk yükleme bölümüne oturtulur ve Rp0,2 bu doğruya göre aranır.',
+                  { E: num(app.inputs.E_fixed, 1) }))}
+              {/if}
+              {#if res?.results.E_measured && !app.stale}
                 {@const m = res.results.E_measured / 1000}
                 <p class="sub">{t('Veriden ölçülen E (karşılaştırma için): {E} GPa · Fark %{v}',
                   { E: num(m, 1), v: num(Math.abs((m - app.inputs.E_fixed) / app.inputs.E_fixed * 100), 0) })}</p>

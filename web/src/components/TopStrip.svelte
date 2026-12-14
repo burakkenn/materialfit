@@ -15,7 +15,7 @@
   let picker: HTMLInputElement;
   let adder: HTMLInputElement;
   const off = $derived(!app.file);
-  const force = $derived(app.inputs.mode === 'force_extension');
+  const force = $derived(app.inputs.mode === 'force_extension' || (app.mixed('mode') && app.specimens.some((s) => s.own.mode === 'force_extension')));
   const errFor = (...fields: string[]) =>
     app.error && fields.includes(app.error.field) ? tr(app.error.message) : null;
   const general = $derived(errFor('genel'));
@@ -25,6 +25,11 @@
 
   /** The sample file is the app's own, so its column names are translated too. */
   const colName = (c: string) => (app.file?.is_sample ? tr(c) : column(c));
+
+  const MIXED = '(mixed)'; // select value while the specimens differ
+  const varies = (k: 'A0' | 'L0') => (app.mixed(k) ? t('farklı') : undefined);
+  const xHint = $derived(off || app.mixed('mode') ? null : force ? t('uzama ya da gerinim') : t('mühendislik gerinimi'));
+  const yHint = $derived(off || app.mixed('mode') ? null : force ? t('kuvvet') : t('mühendislik gerilmesi'));
 
   function added() {
     void app.addFiles([...(adder.files ?? [])]);
@@ -69,8 +74,8 @@
     <input bind:this={adder} type="file" accept={ACCEPT} multiple hidden onchange={added} />
 
     <div class="seg" role="group" aria-label={t('Veri türü')}>
-      <button class:on={!force} disabled={off} onclick={() => app.setInput('mode', 'stress_strain')}>{t('Gerilme–Gerinim')}</button>
-      <button class:on={force} disabled={off} onclick={() => app.setInput('mode', 'force_extension')}>{t('Kuvvet–Uzama')}</button>
+      <button class:on={!force && !app.mixed('mode')} disabled={off} onclick={() => app.setInput('mode', 'stress_strain')}>{t('Gerilme–Gerinim')}</button>
+      <button class:on={force && !app.mixed('mode')} disabled={off} onclick={() => app.setInput('mode', 'force_extension')}>{t('Kuvvet–Uzama')}</button>
     </div>
 
     <span class="spacer"></span>
@@ -80,31 +85,34 @@
   </div>
 
   <div class="row inputs">
-    <Field label={t('X sütunu')} wide error={errFor('columns')}>
-      <select disabled={off} value={app.inputs.x_col} onchange={(e) => app.setInput('x_col', e.currentTarget.value)}>
+    <Field label={t('X sütunu')} wide error={errFor('columns')} hint={xHint} quiet>
+      <select disabled={off} value={app.mixed('x_col') ? MIXED : app.inputs.x_col} onchange={(e) => app.setInput('x_col', e.currentTarget.value)}>
+        {#if app.mixed('x_col')}<option value={MIXED} disabled>{t('numuneye göre')}</option>{/if}
         {#each app.file?.columns ?? [] as c}<option value={c}>{colName(c)}</option>{/each}
       </select>
     </Field>
-    <Field label={t('Y sütunu')} wide>
-      <select disabled={off} value={app.inputs.y_col} onchange={(e) => app.setInput('y_col', e.currentTarget.value)}>
+    <Field label={t('Y sütunu')} wide hint={yHint} quiet>
+      <select disabled={off} value={app.mixed('y_col') ? MIXED : app.inputs.y_col} onchange={(e) => app.setInput('y_col', e.currentTarget.value)}>
+        {#if app.mixed('y_col')}<option value={MIXED} disabled>{t('numuneye göre')}</option>{/if}
         {#each app.file?.columns ?? [] as c}<option value={c}>{colName(c)}</option>{/each}
       </select>
     </Field>
     <Field label={t('Devam sütunu')} wide>
-      <select disabled={off} value={app.inputs.x2_col ?? ''}
+      <select disabled={off} value={app.mixed('x2_col') ? MIXED : app.inputs.x2_col ?? ''}
         title={t('Ekstensometre deney ortasında çıkarıldıysa eğri bu sütunla (travers yer değiştirmesi) sürdürülür')}
         onchange={(e) => app.setInput('x2_col', e.currentTarget.value || null)}>
+        {#if app.mixed('x2_col')}<option value={MIXED} disabled>{t('numuneye göre')}</option>{/if}
         <option value="">{t('yok')}</option>
         {#each app.file?.columns ?? [] as c}<option value={c}>{colName(c)}</option>{/each}
       </select>
     </Field>
     {#if force}
       <Field label="A₀ (mm²)" error={errFor('A0')} hint={fromFile('A0')}>
-        <NumberBox disabled={off} value={app.inputs.A0} onchange={(v) => app.setInput('A0', v)} />
+        <NumberBox placeholder={varies('A0')} disabled={off} value={app.inputs.A0} onchange={(v) => app.setInput('A0', v)} />
       </Field>
       <A0Calc disabled={off} onapply={(v) => app.setInput('A0', v)} />
       <Field label="L₀ (mm)" error={errFor('L0')} hint={fromFile('L0')}>
-        <NumberBox disabled={off} value={app.inputs.L0} onchange={(v) => app.setInput('L0', v)} />
+        <NumberBox placeholder={varies('L0')} disabled={off} value={app.inputs.L0} onchange={(v) => app.setInput('L0', v)} />
       </Field>
     {/if}
     <Field label="ν" error={errFor('nu')}>

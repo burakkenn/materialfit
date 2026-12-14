@@ -93,15 +93,14 @@ def test_english_texts_are_english_and_keep_every_value():
      "The Ludwik model could not be fitted: The curve fit did not give a result."),
     ("Kopma noktası Swift–Voce aralığının dışında; α = 1,00 ile sınırlandı.",
      "The fracture point lies outside the range between Swift and Voce; α was limited to 1.00."),
-    ("E = 205,5 GPa elle girildi; Rp0,2 ve ANSYS tablosu bu E ile hesaplandı. Veriden ölçülen E 7,1 GPa (fark %-97).",
-     "E = 205.5 GPa was entered manually; Rp0.2 and the ANSYS table were calculated with it. "
+    ("E = 205,5 GPa elle girildi ve bütün hesaplarda kullanıldı. Veriden ölçülen E 7,1 GPa (fark %-97).",
+     "E = 205.5 GPa was entered manually and used in all calculations. "
      "E measured from the data: 7.1 GPa (difference -97%)."),
-    ("1 numune gevrek koptu; akma ortalamasına ve ANSYS tablosuna girmedi.",
-     "1 specimen fractured in a brittle manner and was excluded from the mean yield strength and the ANSYS table."),
-    ("3 boşaltma–yükleme döngüsü ayıklandı; akma, UTS ve pekleşme kesintisiz eğriden hesaplandı. "
-     "E boşaltma eğimlerinden alınacak.",
+    ("1 numunede Rp0,2 belirlenemedi; akma ortalamasına ve ANSYS tablosuna girmedi.",
+     "Rp0.2 could not be determined for 1 specimen; it was excluded from the mean yield strength and the ANSYS table."),
+    ("3 boşaltma–yükleme döngüsü ayıklandı; akma, UTS ve pekleşme kesintisiz eğriden hesaplandı.",
      "3 unloading–reloading cycles were removed; yield, UTS and strain hardening were calculated from the "
-     "continuous curve. E will be taken from the unloading slopes."),
+     "continuous curve."),
     ("Sütun 3 (mm)", "Column 3 (mm)"),
     ("my own text", "my own text"),
 ])
