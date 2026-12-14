@@ -13,8 +13,8 @@ E_MIN, E_MAX = 40_000.0, 450_000.0  # MPa — outside this E is suspicious
 LOW_E = ("E çok düşük çıktı ({E:.0f} GPa). Uzama büyük ihtimalle traversin (makinenin hareketli başlığı) yer "
          "değiştirmesinden ölçülmüş; makine ve çeneler de esnediği için eğim düşük görünür. Malzemenin E'sini "
          "biliyorsan (el kitabı, ekstensometreli bir deney ya da modal test) üstteki 'E sabit' kutusuna yaz; "
-         "Rp0,2 ve ANSYS tablosu bu E ile hesaplanır. Ölçülen E girilenin yarısından azsa makinenin esnemesi "
-         "de uzamadan çıkarılır. Uzamalar yine de ekstensometre kadar kesin olmaz. Malzemenin E'si gerçekten "
+         "Rp0,2 ve ANSYS tablosu bu E ile hesaplanır. Ölçülen E girilenin yarısından azsa makinenin ve "
+         "çenelerin esnemesi de uzamadan çıkarılır. Uzamalar yine de ekstensometre kadar kesin olmaz. Malzemenin E'si gerçekten "
          "bu kadar düşükse (ör. polimer) bu uyarıyı yok sayabilirsin.")
 OUT_OF_RANGE = ("E beklenen aralığın dışında ({E:.0f} GPa; metallerde yaklaşık 40–450 GPa). Olası nedenler: hatalı "
                 "gerinim ölçümü, yanlış birim, A₀ veya L₀ ya da uygun olmayan E hesap aralığı.")

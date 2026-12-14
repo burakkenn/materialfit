@@ -171,9 +171,9 @@ def test_force_column_in_stress_mode_is_a_clear_error():
 
 
 def test_stress_column_in_force_mode_is_a_clear_error():
-    df = pd.DataFrame({"dL (mm)": [0, 1, 2], "S (MPa)": [0, 100, 120]})
+    df = pd.DataFrame({"Strain": [0, 1, 2], "S (MPa)": [0, 100, 120]})
     with pytest.raises(InputError, match="Gerilme–Gerinim"):
-        to_engineering(df, "force_extension", "dL (mm)", "S (MPa)", A0=A0, L0=L0)
+        to_engineering(df, "force_extension", "Strain", "S (MPa)", A0=A0, L0=L0)
 
 
 def test_unitless_tiny_stress_warns_about_kN():

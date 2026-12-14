@@ -3,12 +3,14 @@
   import { rich, t, tr } from '../lib/i18n.svelte';
   import { app } from '../lib/store.svelte';
   import * as api from '../lib/api';
-  import { num } from '../lib/format';
+  import { exact, num } from '../lib/format';
   import { csvName, saveBlob } from '../lib/save';
 
   const res = $derived(app.result);
   const brittle = $derived(res?.brittle ?? false);
   const off = $derived(!res);
+  /** With Z the table goes on past the estimated fracture point. */
+  const pastFracture = $derived(!!res?.charts.ext?.fracture && res.table.some((r) => r.eps > res.charts.ext.fracture[0]));
   let open = $state(false);
   let copied = $state(false);
   let err = $state<string | null>(null);
@@ -22,7 +24,7 @@
       const blob = await api.exportCsv(req);
       // the system "Save as" window opens with this name; the user can rename it and pick the folder
       const name = app.isAverage
-        ? csvName(app.specimens[0].info.name, app.specimens.filter((p) => p.included).length, app.title)
+        ? csvName(app.specimens[0].info.name, res?.stats?.n_specimens, app.title)
         : csvName(app.file?.name ?? '', undefined, app.title, app.multi);
       await saveBlob(blob, name);
     } catch (e) {
@@ -50,8 +52,8 @@
 
   {#if brittle && res}
     <p class="brittle">
-      {@html rich(t("Plastisite tablosu yok (gevrek malzeme). Isotropic Elasticity: E = `{E} MPa`, ν = `{nu}`. ANSYS'te sadece E ve ν gir.",
-        { E: num(res.results.E, 0), nu: num(app.inputs.nu, 2) }))}
+      {@html rich(t("Plastisite tablosu yok: Rp0,2 ya da pekleşme eğrisi belirlenemedi. Isotropic Elasticity: E = `{E} MPa`, ν = `{nu}`. ANSYS'te sadece E ve ν gir.",
+        { E: num(res.results.E, 0), nu: exact(res.nu ?? app.inputs.nu) }))}
     </p>
   {:else}
     <button class="primary btn" disabled={off} onclick={downloadCsv}><Icon name="download" size={16} /> {t('Workbench CSV indir')}</button>
@@ -78,6 +80,7 @@
     </div>
   {/if}
 
+  {#if pastFracture}<p class="note">{t("Tablo, Z'den tahmin edilen kopma noktasını aşıyor; kopma ölçütü içermez.")}</p>{/if}
   <p class="unit"><span class="chip mono">{t('Birimler: MPa · mm-t-N-s')}</span></p>
   <p class="warn">
     <Icon name="warn" size={16} />
@@ -89,6 +92,7 @@
   .ansys { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
   h2 { margin: 0 0 4px; font-size: 14px; color: var(--muted); font-weight: 600; }
   .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; transition: background-color 150ms; }
+  .note { margin: 0; font-size: 12px; color: var(--muted); }
   .brittle { margin: 0; font-size: 13px; }
   .err { margin: 0; color: var(--series-2); font-size: 13px; }
   .tbl { max-height: 240px; overflow: auto; border-radius: 9px; background: var(--field); }

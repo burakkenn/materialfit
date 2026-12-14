@@ -32,7 +32,7 @@
   const ext = $derived(res?.charts.ext ?? null);
   const range = $derived<[number, number]>(app.inputs.range ?? res?.auto_range ?? [0, 1]);
   const extNotes = $derived((res?.notes ?? []).filter((n) => n.area === 'uzatma'));
-  const alpha = $derived(app.inputs.alpha ?? ext?.alpha ?? 0.5);
+  const alpha = $derived((ext?.alpha_source === 'Z' ? ext.alpha : app.inputs.alpha ?? ext?.alpha) ?? 0.5);
 
   const fig = $derived.by<Figure | null>(() => {
     void themeTick;
@@ -202,7 +202,7 @@
     return () => { mo.disconnect(); if (rendered) Plotly.purge(plot); };
   });
 
-  const disabledTip = 'Gevrek numunede plastik bölge yok.';
+  const disabledTip = 'Plastik bölge bu kayıttan belirlenemedi.';
   const isDisabled = (t: Tab) => brittle && t !== 'eng';
 </script>
 
@@ -240,7 +240,7 @@
         disabled={!ext || ext.alpha_source === 'Z'}
         oninput={(e) => app.setInput('alpha', parseFloat(e.currentTarget.value))} />
       <span class="val">{num(alpha, 2)}</span>
-      {#if ext?.alpha_source === 'Z'}<span class="note">{t("Z'den bulundu")}</span>
+      {#if ext?.alpha_source === 'Z'}<span class="note">{ext.alpha_status === 'clipped' ? t("Z'ye göre sınırlandı") : ext.alpha_status === 'undetermined' ? t('varsayılan') : t("Z'den bulundu")}</span>
       {:else if ext}<span class="note">{t('Kesikli çizgi = tahmin.')}</span>{/if}
     </div>
     {#each extNotes as n}

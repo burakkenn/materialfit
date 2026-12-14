@@ -13,7 +13,7 @@ from materialfit.extrapolate import alpha_for_point, extend, fracture_point, fra
 from materialfit.hardening import FitError, FitResult, fit_hollomon, fit_ludwik, fit_swift, fit_voce
 from materialfit.io import CurveData
 from materialfit.notes import InputError, Note, dec
-from materialfit.tensile import TensileProps, plastic_true, tensile_props, true_curve
+from materialfit.tensile import TensileProps, plastic_true, open_ended, tensile_props, true_curve
 
 
 @dataclass
@@ -28,6 +28,7 @@ class Extrapolation:
     eps_max: float
     eps: np.ndarray
     sigma: np.ndarray
+    alpha_status: str = "ok"  # with Z: "ok" | "clipped" | "undetermined" (0.50 used)
 
 
 @dataclass
@@ -47,9 +48,14 @@ class Analysis:
     warnings: list[Note]
     extrap: Extrapolation | None = None
     E_measured: float | None = None  # only when E was fixed: the slope the data itself gives
+    e_source: str = "fit"  # "fit" | "unload" (unloading slopes) | "fixed" (typed in)
+    compliance: bool = False  # machine stretch was taken out of the strain
+    open_end: bool = False  # the load never clearly fell (tensile.open_ended)
     unc: tuple[float, float | None] | None = None  # (± E, ± Rp0.2) from shifting the E window; None: E not fitted
 
 
+OPEN_END = ("Yük kaydın sonuna kadar belirgin biçimde düşmüyor: UTS ve kopma doğrulanamadı. Gösterilen UTS kayıttaki en "
+            "yüksek gerilmedir; gerçek UTS ve uzamalar daha büyük olabilir.")
 MIN_POINTS = 20
 # Measured E below this share of the typed-in E is taken as machine stretch (corrected); above it, as a
 # curve that bends from the start (not corrected). S355 crosshead: 7 vs 199 GPa; Cu extensometer: 86 vs 104.
@@ -82,7 +88,7 @@ def _extrapolate(eng_f, eps_u, ep, sp, fe, fs, reduction_area, alpha, warnings):
         warnings.append(Note(f"Eğri UTS sonrasına uzatılamadı: {_reason(exc)}", area="uzatma"))
         return None
     eps_end, sig_end = float(ep[-1]), float(sp[-1])
-    frac = None
+    frac, status = None, "ok"
     if reduction_area is not None:
         frac = fracture_point(reduction_area, eng_f, eps_u)
         if frac is None or frac[0] <= eps_end:
@@ -97,8 +103,8 @@ def _extrapolate(eng_f, eps_u, ep, sp, fe, fs, reduction_area, alpha, warnings):
         a, status = alpha_for_point(eps_end, sig_end, sw, vo, *frac)
         source = "Z"
         if status == "undetermined":
-            warnings.append(Note("α belirlenemedi: Swift ve Voce bu aralıkta aynı eğriyi veriyor; "
-                                 "α = 0,50 kullanıldı.", area="uzatma"))
+            warnings.append(Note("α belirlenemedi: Swift ve Voce'nin kopma noktasına kadar öngördüğü gerilme "
+                                 "artışları ayırt edilemiyor; α = 0,50 kullanıldı.", area="uzatma"))
         elif status == "clipped":
             warnings.append(Note(f"Kopma noktası Swift–Voce aralığının dışında; α = {dec(a, '.2f')} ile sınırlandı.",
                                  area="uzatma"))
@@ -114,10 +120,13 @@ def _extrapolate(eng_f, eps_u, ep, sp, fe, fs, reduction_area, alpha, warnings):
         warnings.append(Note(f"UTS sonrası kısım tahmindir (Swift–Voce {kind}, α = {dec(a, '.2f')}). Kesit daralması Z "
                              "ölçüldüyse girerek tahmini bu ölçüme dayandırabilirsin.", area="uzatma"))
     eps_max = max(1.0, frac[0] if frac else 0.0)
+    if frac is not None and frac[0] < eps_max:
+        warnings.append(Note("Tablo, Z'den tahmin edilen kopma noktasından sonra da εp = 1,0'a kadar sürer; pekleşme "
+                             "verisi kopma ölçütü içermez.", "bilgi", area="uzatma"))
     grid = np.geomspace(eps_end * 1.15, eps_max, 10) if eps_end * 1.15 < eps_max else np.array([])
     if frac is not None:  # put the fracture point itself in the table
         grid = np.unique(np.append(grid[np.abs(grid - frac[0]) > 1e-3 * frac[0]], frac[0]))
-    return Extrapolation(swift=sw, voce=vo, alpha=a, alpha_source=source, eps_end=eps_end,
+    return Extrapolation(swift=sw, voce=vo, alpha=a, alpha_source=source, alpha_status=status, eps_end=eps_end,
                          sig_end=sig_end, fracture=frac, eps_max=eps_max, eps=grid,
                          sigma=extend(eps_end, sig_end, sw, vo, a, grid))
 
@@ -160,25 +169,34 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
     else:
         el = fit_modulus(s, t, stress_range if stress_range is not None else auto_elastic_range(s, t))
     unc = sensitivity(s, t, el) if fitted else None
-    E_measured = None
+    E_measured, compliance = None, False
     if E_fixed is not None:
         E_measured = el.E
         gap = (E_measured - E_fixed) / E_fixed * 100
-        note = (f"E = {dec(E_fixed / 1000, '.1f')} GPa elle girildi; Rp0,2 ve ANSYS tablosu bu E ile hesaplandı. "
+        note = (f"E = {dec(E_fixed / 1000, '.1f')} GPa elle girildi ve bütün hesaplarda kullanıldı. "
                 f"Veriden ölçülen E {dec(E_measured / 1000, '.1f')} GPa (fark %{gap:+.0f}).")
         if 0 < E_measured < COMPLIANCE_RATIO * E_fixed:
             # Far too soft: the strain holds the machine's own stretch (crosshead data). That part
             # grows with the load, so it is taken out: strain − σ·(1/E_measured − 1/E_fixed).
             # A curve that is only bent at the start (E a bit low) must NOT get this: it would
             # move every plastic point and overstate Rp0.2.
+            stitch = curve.stitch_strain
+            at = None if stitch is None else int(np.argmin(np.abs(s - stitch)))
             curve = replace(curve, strain=s - t * (1 / E_measured - 1 / E_fixed))
+            if at is not None:  # the transition mark moves with its point
+                curve.stitch_strain = float(curve.strain[at])
             s = curve.strain
-            note += (" Ölçülen E girilenin yarısından az olduğu için uzamanın makinenin ve çenelerin "
-                     "esnemesini de içerdiği varsayıldı ve bu esneme uzamadan çıkarıldı (makine esnekliği "
-                     "düzeltmesi); grafikteki eğri de düzeltilmiş hâlidir.")
+            compliance = True
         el = fixed_modulus(s, t, E_fixed, stress_range, note=note, note_area="E_sabit")
+        if compliance:
+            el.warnings.append(Note(
+                "Ölçülen E girilenin yarısından az: gerinimin makine ve çenelerin esnemesini de içerdiği varsayıldı ve bu "
+                "elastik pay çıkarıldı (makine esnekliği düzeltmesi). Grafik düzeltilmiş veriyi gösteriyor.", "bilgi"))
     props = tensile_props(s, t, el)
-    unit_notes = []
+    open_end = open_ended(t, props.idx_uts, curve.end)
+    unit_notes = [Note(OPEN_END)] if open_end else []
+    extra = dict(E_measured=E_measured, compliance=compliance, open_end=open_end, e_source=(
+        "fixed" if E_fixed is not None else "unload" if stress_range is None and curve.unload_E else "fit"))
     if curve.strain_guess == "oran" and el.E < 5_000 and 10_000 <= 100 * el.E <= 500_000:
         unit_notes.append(Note(f"E çok düşük ({dec(el.E / 1000, '.2g')} GPa) çıktı: gerinim yüzde olabilir. "
                                "Sütun adına (%) yazarsan doğru okunur."))
@@ -188,12 +206,12 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
         yld = offset_yield(s, t, el)
     except ValueError:
         warnings = list(curve.warnings) + unit_notes + list(el.warnings) + [
-            Note("Malzeme %0,2 akma noktasına ulaşmadan koptu (gevrek davranış). Akma dayanımı ve "
-                 "plastisite tablosu yok; ANSYS'te sadece E ve ν kullan.")]
+            Note("Rp0,2 bu kayıttan belirlenemedi: eğri %0,2 offset doğrusunu kesmiyor (gevrek kopma ya da erken biten "
+                 "kayıt olabilir). Plastisite tablosu oluşturulmadı; ANSYS için yalnızca E ve ν var.")]
         return Analysis(curve=curve, elastic=el, yld=None, props=props, true_strain=ts,
                         true_stress=tt, eps_p=np.array([]), sigma_p=np.array([]), hollomon=None,
                         ludwik=None, table=pd.DataFrame(columns=COLS + ["Kaynak"]), nu=nu,
-                        warnings=warnings, extrap=None, E_measured=E_measured,
+                        warnings=warnings, extrap=None, **extra,
                         unc=None if unc is None else (unc[0], None))
     luders = None
     if yld.upper_yield is not None and yld.luders_end_strain is not None:
@@ -206,4 +224,4 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
     return Analysis(curve=curve, elastic=el, yld=yld, props=props,
                     true_strain=ts, true_stress=tt, eps_p=ep, sigma_p=sp,
                     hollomon=hollomon, ludwik=ludwik, table=table, nu=nu,
-                    warnings=warnings, extrap=ext, E_measured=E_measured, unc=unc)
+                    warnings=warnings, extrap=ext, unc=unc, **extra)

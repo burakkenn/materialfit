@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { app } from '../lib/store.svelte';
-  import { gpa, mpa, pct, num } from '../lib/format';
+  import { gpa, mpa, pct, num, small } from '../lib/format';
   import { changedKeys, type Results } from '../lib/diff';
   import Icon from './Icon.svelte';
   import { t, tr } from '../lib/i18n.svelte';
@@ -17,7 +17,7 @@
     try {
       const blob = await api.exportSummary(req, app.title.trim());
       const name = app.isAverage
-        ? summaryName(app.specimens[0].info.name, app.specimens.filter((p) => p.included).length, app.title)
+        ? summaryName(app.specimens[0].info.name, res?.stats?.n_specimens, app.title)
         : summaryName(app.file?.name ?? '', undefined, app.title, app.multi);
       await saveBlob(blob, name);
     } catch (e) {
@@ -29,6 +29,8 @@
   const r = $derived(res?.results ?? null);
 
   const sd = $derived(res?.stats?.sd ?? null);
+  /** The record stops too early: the true value can only be larger. */
+  const least = (text: string) => (r?.open_end && !sd ? `≥ ${text}` : text);
   /** Adds "± sd" on the average screen. */
   const pm = (key: string, text: string, fmt: (v: number | null) => string) =>
     sd && sd[key] !== null && sd[key] !== undefined ? `${text} ± ${fmt(sd[key])}` : text;
@@ -41,18 +43,20 @@
   const eWarn = $derived(r && !sd && r.E_unc != null && r.E != null && r.E > 0 && r.E_unc / r.E > E_WARN
     ? Math.round((r.E_unc / r.E) * 100) : null);
 
-  type Row = { key: string; label: string; value: string; unit: string; tag?: string; pm?: string };
+  type Row = { key: string; label: string; value: string; unit: string; tag?: string; pm?: string; tip?: string };
   const rows = $derived.by<Row[]>(() => {
     const x = r;
     const out: Row[] = [
       { key: 'E', label: 'E', value: x ? (x.E_fixed ? gpa(x.E) : pm('E', gpa(x.E), gpa)) : '', unit: 'GPa',
-        tag: x?.E_fixed ? t('sabit') : undefined, pm: unc(x?.E_unc, (v) => num(v === null ? null : v / 1000, v !== null && v < 1000 ? 2 : 1)) },
-      { key: 'rp02', label: t('Rp0,2'), value: x ? (res?.brittle ? '—' : pm('rp02', mpa(x.rp02), mpa)) : '', unit: 'MPa',
-        pm: res?.brittle ? undefined : unc(x?.rp02_unc, (v) => num(v, v !== null && v >= 0.05 && v < 10 ? 1 : 0)) },
-      { key: 'uts', label: 'UTS', value: x ? pm('uts', mpa(x.uts), mpa) : '', unit: 'MPa' },
-      { key: 'ag', label: t('Üniform uzama'), value: x ? pm('ag', pct(x.ag), pct) : '', unit: '%' },
-      { key: 'af', label: t('Kopma uzaması'), value: x ? pm('af', pct(x.af), pct) : '', unit: '%' },
-      { key: 'n', label: 'Hollomon n', value: x ? pm('n', num(x.n, 3), (v) => num(v, 3)) : '', unit: '' },
+        tag: x?.E_fixed ? t('sabit') : undefined, pm: unc(x?.E_unc, (v) => small(v === null ? null : v / 1000, v !== null && v < 1000 ? 2 : 1)) },
+      { key: 'rp02', label: t('Rp0,2'), value: x ? pm('rp02', mpa(x.rp02), mpa) : '', unit: 'MPa',
+        pm: unc(x?.rp02_unc, (v) => small(v, v !== null && v < 10 ? 1 : 0)) },
+      { key: 'uts', label: 'UTS', value: x ? least(pm('uts', mpa(x.uts), mpa)) : '', unit: 'MPa' },
+      { key: 'ag', label: t('Üniform uzama'), value: x ? least(pm('ag', pct(x.ag), pct)) : '', unit: '%' },
+      { key: 'af', label: t('Kopma uzaması'), value: x ? least(pm('af', pct(x.af), pct)) : '', unit: '%',
+        tip: t('Kopma anındaki, kopma kayıtta yoksa son noktadaki gerinimden hesaplanır.') },
+      { key: 'n', label: 'Hollomon n', value: x ? pm('n', num(x.n, 3), (v) => num(v, 3)) : '', unit: '',
+        tip: sd ? t('Numunelerin n değerlerinin ortalaması. Grafikteki model ortalama eğriye uydurulur; onun n değeri farklı olabilir.') : undefined },
     ];
     if (x && x.upper_yield !== null && x.lower_yield !== null) {
       out.push({ key: 'yield', label: t('Üst / alt akma'), value: `${mpa(x.upper_yield)} / ${mpa(x.lower_yield)}`, unit: 'MPa' });
@@ -87,21 +91,23 @@
   {#each rows as row (row.key)}
     {#key gen}
       <div class="row" class:flash={flash.has(row.key)}>
-        <span class="label">{row.label}{#if row.tag}<span class="tag">{row.tag}</span>{/if}</span>
+        <span class="label" title={row.tip}>{row.label}{#if row.tag}<span class="tag">{row.tag}</span>{/if}</span>
         {#if r}
-          <span class="val mono">{row.value}{#if row.pm}<span class="pm"> ± {row.pm}</span>{/if}{#if row.unit}<small>{row.unit}</small>{/if}</span>
+          <span class="val mono">{row.value}{#if row.pm}<span class="pm" title={t('Duyarlılık: E hesap aralığı biraz kaydırılınca sonucun oynama payı; güven aralığı değildir.')}> ± {row.pm}</span>{/if}{#if row.unit}<small>{row.unit}</small>{/if}</span>
         {:else}
           <span class="skel" aria-hidden="true"></span>
         {/if}
       </div>
     {/key}
   {/each}
-  <p class="r2 mono">{r?.E_fixed ? t('E elle girildi (ölçülmedi)') : sd ? t('± numuneler arası standart sapma') : r && r.r2 !== null ? `R² (E) = ${num(r.r2, 4)}` : ' '}</p>
+  <p class="r2 mono">{r?.E_fixed ? t('E elle girildi (ölçülmedi)') : sd ? (res!.stats!.n_specimens > 1 ? t('± numuneler arası standart sapma') : ' ') : r?.E_source === 'unload' ? t('E boşaltma eğimlerinden alındı') : r && r.r2 !== null ? `R² (E) = ${num(r.r2, 4)}` : ' '}</p>
+  {#if app.stale}<p class="warn" role="status">{t('Hesap güncellenemedi. Sonuçlar önceki geçerli girdilere ait.')}</p>{/if}
   {#if eWarn !== null}
-    <p class="warn">{t('⚠ E belirsiz (±%{v}): eğrinin başı doğrusal değil ya da gürültülü. E\'yi biliyorsan "E sabit" kutusuna yaz.', { v: eWarn })}</p>
+    <p class="warn">{t('⚠ E, hesap aralığına duyarlı (±%{v}): eğrinin başı doğrusal olmayabilir ya da gürültülü olabilir. E\'yi biliyorsan "E sabit" kutusuna yaz.', { v: eWarn })}</p>
   {/if}
   <button class="save" disabled={!res} onclick={saveSummary}
-    title={t('Sonuçlar, ayarlar, E hesap aralığı, R², uyarılar ve her numune tek Excel dosyasında')}>
+    title={app.isAverage ? t('Grup sonuçları, ayarlar, grup uyarıları ve her numunenin değerleri')
+      : t('Bu numunenin sonuçları, ayarları ve uyarıları')}>
     <Icon name="download" size={16} /> {t('Sonuç özetini kaydet (Excel)')}
   </button>
   {#if saveErr}<p class="err" role="alert">{tr(saveErr)}</p>{/if}

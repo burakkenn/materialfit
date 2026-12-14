@@ -34,7 +34,7 @@ describe('engFigure', () => {
     const f = engFigure(r, [40, 180], colors);
     const line = f.layout.shapes.find((s: any) => s.type === 'line');
     expect(line.x0).toBeCloseTo(2, 6);
-    expect(f.layout.annotations.some((a: any) => String(a.text).includes('ekstensometre'))).toBe(true);
+    expect(f.layout.annotations.some((a: any) => String(a.text).includes('gerinim verisinin'))).toBe(true);
   });
 
   it('has E line, offset line, band shapes at the range and two leader annotations', () => {
@@ -63,11 +63,11 @@ describe('engFigure', () => {
 
 describe('other figures', () => {
   it('trueFigure has measured + model traces; extFigure null without extension', () => {
-    expect(trueFigure(sample(false), colors).data.map((t) => t.name)).toEqual(['Ölçüm', 'Hollomon']);
+    expect(trueFigure(sample(false), colors).data.map((t) => t.name)).toEqual(['Deneyden türetilen', 'Hollomon']);
     const r = sample(false); r.charts.ext = null;
     expect(extFigure(r, colors)).toBeNull();
     const e = extFigure(sample(false), colors)!;
-    expect(e.data.some((t) => t.name === 'Kopma')).toBe(true);
+    expect(e.data.some((t) => t.name === "Kopma (Z'den tahmin)")).toBe(true);
     expect(e.layout.annotations[0].text).toBe('UTS → tahmin');
   });
 });

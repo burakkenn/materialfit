@@ -40,6 +40,18 @@ def fracture_index(stress, idx_uts: int) -> int:
     return idx_uts + int(big[0]) if len(big) else len(s) - 1
 
 
+PEAK_DROP = 0.02  # the load must fall this far below its peak before the peak counts as passed
+
+
+def open_ended(stress, idx_uts: int, end: str) -> bool:
+    """True when the record stops before the load clearly falls: UTS and fracture are then unconfirmed.
+
+    A record cut where the extensometer stopped has its own warning already.
+    """
+    s = np.asarray(stress, float)
+    return bool(end == "open" and fracture_index(s, idx_uts) == len(s) - 1 and s[idx_uts:].min() >= (1 - PEAK_DROP) * s[idx_uts])
+
+
 def tensile_props(strain, stress, elastic: ElasticResult) -> TensileProps:
     strain, stress = np.asarray(strain, float), np.asarray(stress, float)
     i = int(np.argmax(stress))

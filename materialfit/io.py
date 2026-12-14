@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import io as _io
+import re
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -34,6 +35,7 @@ class CurveData:
     warnings: list[Note] = field(default_factory=list)
     stitch_strain: float | None = None  # where the extensometer stopped and the crosshead took over
     strain_guess: str | None = None  # "oran"/"yüzde" when the scale was guessed (no unit in the header)
+    end: str = "open"  # how the record ends: "fracture" (load collapsed), "cut" (extensometer stopped) or "open"
     unload_E: float | None = None  # MPa, median slope of the unload–reload loops (taken out of the curve)
 
 
@@ -256,7 +258,10 @@ def load_tables(source, filename: str) -> list[pd.DataFrame]:
     """
     raw = _read_bytes(source)
     if filename.lower().endswith((".xlsx", ".xls")):
-        xl = pd.read_excel(_io.BytesIO(raw), header=None, dtype=object)
+        try:
+            xl = pd.read_excel(_io.BytesIO(raw), header=None, dtype=object)
+        except Exception as exc:  # noqa: BLE001 — broken or mislabelled file; pandas' own text is in English
+            raise InputError("Excel dosyası okunamadı. Dosyanın bozuk olmadığını ve biçimini kontrol et.", "file") from exc
         rows = [list(r) for r in xl.itertuples(index=False)]
     else:
         rows = _rows_from_text(_decode(raw))
@@ -295,6 +300,33 @@ def _wrong_column(what: str, mode_name: str) -> InputError:
     return InputError(f"Seçilen {what}; bu dosya için üstteki '{mode_name}' modunu seç.", "columns")
 
 
+# "True strain (-)", "Gerçek gerilme (MPa)", "Plastic strain": not what the stress–strain mode expects
+_NOT_ENGINEERING = re.compile(r"\btrue\b|ger\wek|\bwahre|plasti[ck]", re.I)
+
+
+def _check_columns(mode: Mode, x_col: str, y_col: str, x2_col: str | None) -> None:
+    """Stop when the units in the column names show that the selection cannot be right."""
+    if x_col == y_col:
+        raise InputError("X ve Y için farklı sütunlar seç.", "columns")
+    ux, uy = column_unit(x_col), column_unit(y_col)
+    kx, ky = ux.kind if ux else None, uy.kind if uy else None
+    if kx in ("force", "stress") or ky in ("length", "strain"):
+        raise InputError("X ve Y sütunları ters ya da uyumsuz görünüyor: X uzama veya gerinim, Y kuvvet veya gerilme "
+                         "olmalı.", "columns")
+    if kx == "length" and ky == "stress":  # neither mode fits: changing the mode alone cannot help
+        raise InputError("X uzama, Y gerilme sütunu. X için gerinim ya da Y için kuvvet sütunu seç.", "columns")
+    if mode == "stress_strain":
+        if ky == "force":
+            raise _wrong_column(f"Y sütunu kuvvet ({uy.label})", "Kuvvet–Uzama")
+        if kx == "length":
+            raise _wrong_column(f"X sütunu uzama ({ux.label}), gerinim değil", "Kuvvet–Uzama")
+    elif ky == "stress":
+        raise _wrong_column(f"Y sütunu gerilme ({uy.label})", "Gerilme–Gerinim")
+    u2 = column_unit(x2_col) if x2_col else None
+    if u2 and u2.kind in ("force", "stress"):
+        raise InputError("Devam sütunu uzama ya da gerinim olmalı.", "columns")
+
+
 def to_engineering(df: pd.DataFrame,
                    mode: Literal["stress_strain", "force_extension"],
                    x_col: str, y_col: str,
@@ -305,14 +337,11 @@ def to_engineering(df: pd.DataFrame,
     the curve if the extensometer (x_col) stops mid-test."""
     warnings: list[Note] = []
     ux, uy = column_unit(x_col), column_unit(y_col)
-    if mode == "stress_strain":
-        if uy and uy.kind == "force":
-            raise _wrong_column(f"Y sütunu kuvvet ({uy.label})", "Kuvvet–Uzama")
-        if ux and ux.kind == "length":
-            raise _wrong_column(f"X sütunu uzama ({ux.label}), gerinim değil", "Kuvvet–Uzama")
-    else:
-        if uy and uy.kind == "stress":
-            raise _wrong_column(f"Y sütunu gerilme ({uy.label})", "Gerilme–Gerinim")
+    _check_columns(mode, x_col, y_col, x2_col)
+    if mode == "stress_strain" and any(_NOT_ENGINEERING.search(c) for c in (x_col, y_col)):
+        warnings.append(Note("Seçilen sütunların adı gerçek ya da plastik değerlere işaret ediyor. Bu mod mühendislik "
+                             "gerilmesi ve toplam mühendislik gerinimi bekler; veri öyle değilse sonuçlar yanlış olur."))
+    end = "open"
     cols = [x_col, y_col] + ([x2_col] if x2_col and x2_col not in (x_col, y_col) else [])
     sub = df[cols].dropna(subset=[y_col])
     x = sub[x_col].to_numpy(dtype=float)
@@ -329,12 +358,13 @@ def to_engineering(df: pd.DataFrame,
             x, scale = done
             stitch_x = float(x[k - 1])
             warnings.append(Note(
-                f"Ekstensometre verisi bir noktada bitiyor (çıkarılmış); eğri oradan '{x2_col}' sütunuyla "
+                f"Ekstensometre verisi bir noktada bitiyor (çıkarılmış ya da kayıt durmuş); eğri oradan '{x2_col}' sütunuyla "
                 f"sürdürüldü (ölçek {dec(scale, '.3g')}). Bu kısım travers yer değiştirmesinden geldiği için yaklaşıktır.", "bilgi"))
         else:
             peak_after = float(np.nanmax(y[k:])) if np.isfinite(y[k:]).any() else -np.inf
             peak_before = float(np.nanmax(y[:k]))
             x, y = x[:k], y[:k]
+            end = "cut"
             msg = ("Ekstensometre verisi bir noktada bitiyor (çıkarılmış ya da bozulmuş); sonrası kullanılmadı. "
                    "Eğriyi oradan sürdürmek için makinenin travers yer değiştirmesi sütununu 'Devam sütunu' olarak seç.")
             if peak_after > 1.01 * peak_before:
@@ -382,8 +412,9 @@ def to_engineering(df: pd.DataFrame,
     i_max = int(np.argmax(stress))
     low = np.nonzero(stress[i_max:] < 0.1 * stress[i_max])[0]
     if len(low):
-        end = i_max + int(low[0])
-        strain, stress = strain[:end], stress[:end]
+        stop = i_max + int(low[0])
+        strain, stress = strain[:stop], stress[:stop]
+        end = "fracture"
         warnings.append(Note("Kopma sonrası veri kesildi.", "bilgi"))
     if mode == "stress_strain" and ux is None:
         if strain.max() > 1.0:
@@ -402,8 +433,7 @@ def to_engineering(df: pd.DataFrame,
         unload_E = unload_modulus(strain, stress, loops)
         keep = envelope_mask(len(stress), loops)
         strain, stress = strain[keep], stress[keep]
-        how = " E boşaltma eğimlerinden alınacak." if unload_E else ""
         warnings.append(Note(f"{len(loops)} boşaltma–yükleme döngüsü ayıklandı; akma, UTS ve "
-                             f"pekleşme kesintisiz eğriden hesaplandı.{how}", "bilgi"))
+                             f"pekleşme kesintisiz eğriden hesaplandı.", "bilgi"))
     return CurveData(strain=strain, stress=stress, warnings=warnings,
-                     stitch_strain=stitch_x, strain_guess=strain_guess, unload_E=unload_E)
+                     stitch_strain=stitch_x, strain_guess=strain_guess, unload_E=unload_E, end=end)

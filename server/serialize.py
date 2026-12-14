@@ -58,7 +58,7 @@ def _ext(a: Analysis) -> dict | None:
         return None
     g = np.concatenate([[x.eps_end], x.eps])
     return {
-        "alpha": _f(x.alpha), "alpha_source": x.alpha_source,
+        "alpha": _f(x.alpha), "alpha_source": x.alpha_source, "alpha_status": x.alpha_status,
         "eps_end": _f(x.eps_end), "sig_end": _f(x.sig_end),
         "fracture": None if x.fracture is None else [_f(x.fracture[0]), _f(x.fracture[1])],
         "x": thin(g, g, [len(g) - 1])[0],
@@ -76,7 +76,7 @@ def analysis_json(a: Analysis, auto_range: tuple[float, float]) -> dict:
     return {
         "results": {
             "E": _f(el.E), "r2": _f(el.r2),
-            "E_measured": _f(a.E_measured), "E_fixed": a.E_measured is not None,
+            "E_measured": _f(a.E_measured), "E_fixed": a.E_measured is not None, "E_source": a.e_source, "open_end": a.open_end,
             # ± from shifting the E window a little (one specimen); None for the average / fixed E
             "E_unc": _f(a.unc[0]) if a.unc else None,
             "rp02_unc": _f(a.unc[1]) if a.unc and not brittle else None,
@@ -100,6 +100,7 @@ def analysis_json(a: Analysis, auto_range: tuple[float, float]) -> dict:
             "models": _models(a),
             "ext": _ext(a),
         },
+        "nu": a.nu,
         "table": [{"eps": _f(r["Plastic Strain [-]"]), "sigma": _f(r["Stress [MPa]"]),
                    "source": str(r["Kaynak"])} for _, r in a.table.iterrows()],
         "notes": [{"text": str(w), "kind": getattr(w, "kind", "uyarı"), "area": getattr(w, "area", "genel")}
@@ -119,7 +120,7 @@ def average_json(avg: Average, included: list[Analysis], members: list[dict]) ->
     out = analysis_json(a, a.elastic.stress_range)
     out["results"].update({k: _f(v[0]) for k, v in avg.stats.items()}, r2=None)
     measured = [m.E_measured for m in included if m.E_measured is not None]
-    out["results"].update(E_fixed=bool(measured), E_measured=_f(np.mean(measured)) if measured else None,
+    out["results"].update(E_source="fixed" if measured else "fit", E_fixed=bool(measured), E_measured=_f(np.mean(measured)) if measured else None,
                           E_unc=None, rp02_unc=None)
     out["stats"] = {"n_specimens": len(included), "sd": {k: _f(v[1]) for k, v in avg.stats.items()}}
     out["members"] = members

@@ -28,7 +28,7 @@ def test_csv_brittle_is_409(tmp_path):
     r = c.post("/api/export/csv", json=brittle_req(c))
     assert r.status_code == 409
     assert r.json() == {"error": {
-        "message": "Gevrek malzeme: plastisite tablosu yok, ANSYS'te sadece E ve ν gir.",
+        "message": "Plastisite tablosu yok: Rp0,2 ya da pekleşme eğrisi belirlenemedi. ANSYS'te yalnızca E ve ν gir.",
         "field": "genel"}}
 
 

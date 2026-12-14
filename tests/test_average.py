@@ -60,7 +60,7 @@ def test_mixed_brittle_counts_for_E_but_not_for_the_table():
     r = average([a, brittle()], ["a", "gevrek"])
     assert r.stats["E"][2] == 2 and r.stats["rp02"][2] == 1
     assert r.analysis.yld.rp02 == pytest.approx(a.yld.rp02)
-    assert len(r.analysis.table) and any("gevrek" in w for w in r.analysis.warnings)
+    assert len(r.analysis.table) and any("1 numunede Rp0,2 belirlenemedi" in w for w in r.analysis.warnings)
 
 
 def test_all_brittle_has_no_table():

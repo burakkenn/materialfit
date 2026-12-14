@@ -99,10 +99,15 @@ export interface AnalyzeResult {
     E_fixed?: boolean; E_measured?: number | null;
     /** One specimen: how much E / Rp0.2 move when the E window shifts a little (MPa). */
     E_unc?: number | null; rp02_unc?: number | null;
+    /** Where E comes from: the curve, the unloading slopes or the user. */
+    E_source?: 'fit' | 'unload' | 'fixed';
+    /** The record stops before the load clearly falls: UTS and elongations are lower bounds. */
+    open_end?: boolean;
   };
   brittle: boolean;
   auto_range: [number, number];
   stress_max: number;
+  nu?: number;
   charts: Record<string, any>;
   table: { eps: number; sigma: number; source: string }[];
   notes: Note[];
