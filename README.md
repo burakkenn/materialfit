@@ -1,3 +1,5 @@
+<img src="assets/icon.png" width="96" alt="MaterialFit icon">
+
 # MaterialFit
 
 **A desktop-style app that turns laboratory test data into material properties ready for engineering simulation.**
