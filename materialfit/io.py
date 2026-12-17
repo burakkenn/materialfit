@@ -19,6 +19,10 @@ from materialfit.units import column_unit
 Mode = Literal["stress_strain", "force_extension"]
 X2_HINTS = ("crosshead", "cross", "stroke", "traverse", "travers", "weg", "position", "piston",
             "makine", "machine", "ram", "deplasman", "displacement")
+# Words that mark an extensometer (contact or video) column: it measures the specimen itself, so it
+# beats a plain "Uzama"/"Elongation" column, which on most machines is the crosshead.
+# "Extension" alone is the crosshead on Instron exports, so plain "ext" must not be followed by "ension".
+EXT_RE = re.compile(r"\bext(?!ension)|extenso|ekstan|ekstens|video|\bdic\b")
 STRAIN_HINTS = ("strain", "gerinim", "birim şekil", "dehnung")
 LENGTH_HINTS = ("uzama", "ext", "dl", "disp", "elong", "längenänderung", "laengenaenderung",
                 "verlängerung", "verlaengerung") + X2_HINTS
@@ -84,8 +88,9 @@ def guess_columns(cols) -> tuple[int, int]:
     low = [str(c).lower() for c in cols]
     xs = [i for i, k in enumerate(kinds) if k in ("strain", "length")]
     own = [i for i in xs if not any(h in low[i] for h in X2_HINTS)]
+    ext = [i for i in own if EXT_RE.search(low[i])]
     rest = [i for i, k in enumerate(kinds) if k != "time"]
-    xi = (own or xs or rest or [0])[0]
+    xi = (ext or own or xs or rest or [0])[0]
     stress = [i for i, k in enumerate(kinds) if k == "stress" and i != xi]
     force = [i for i, k in enumerate(kinds) if k == "force" and i != xi]
     if kinds[xi] == "strain" and stress:
@@ -108,7 +113,11 @@ def guess_mode(cols, yi: int) -> Mode:
 def guess_continuation(cols, taken=()) -> int | None:
     """Column of the machine's own extension (crosshead/stroke), used when the extensometer stops."""
     low = [str(c).lower() for c in cols]
-    return next((i for i, c in enumerate(low) if i not in taken and any(h in c for h in X2_HINTS)), None)
+    named = next((i for i, c in enumerate(low) if i not in taken and any(h in c for h in X2_HINTS)), None)
+    if named is not None or not any(EXT_RE.search(low[i]) for i in taken if 0 <= i < len(low)):
+        return named
+    # x is an extensometer: another plain length column ("Uzama (mm)") is then the crosshead
+    return next((i for i, c in enumerate(cols) if i not in taken and _kind(c) == "length"), None)
 
 
 def _num(cell) -> float | None:
@@ -201,6 +210,7 @@ def _header(rows, pre: list[int], lo: int) -> tuple[int, list]:
     h = pre[-1]
     if any(rows[i] for i in range(h + 1, lo)):
         return h, []  # something else sits between: no units row
+    width = len(rows[lo])
     block = [h]
     while len(block) < 3 and block[0] - 1 in pre:
         block.insert(0, block[0] - 1)
@@ -209,8 +219,10 @@ def _header(rows, pre: list[int], lo: int) -> tuple[int, list]:
     def score(i):
         cells = [str(c) for c in rows[i] if not _blank(c)]
         if _is_units_row(rows[i]):
-            return (-1, 0, 0)
-        return (sum(len(c) > 6 and any(ch.isalpha() for ch in c) for c in cells), len(cells), i)
+            return (-1, 0, 0, 0)
+        # a single cell over a wider table is a title ("TR_Grup_8__51Cr"), not the column names
+        return (len(cells) >= 2 or width < 2, sum(len(c) > 6 and any(ch.isalpha() for ch in c) for c in cells),
+                len(cells), i)
     names = max(block, key=score)
     return names, [rows[i] for i in block if i > names]
 

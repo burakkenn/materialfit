@@ -56,3 +56,40 @@ def test_guesses(cols, guess, mode):
 def test_german_crosshead_is_the_continuation():
     cols = ["Zeit (sec)", "Weg (mm)", "Kraft (kN)", "Dehnung (%)", "Spannung (MPa)"]
     assert guess_continuation(cols, guess_columns(cols)) == 1
+
+
+def test_extensometer_beats_plain_uzama():
+    """Shimadzu export: 'Uzama' is the crosshead, 'Ext.1' the (video) extensometer."""
+    cols = ["Zaman (sec)", "Kuvvet (N)", "Uzama (mm)", "Ext.1 (mm)"]
+    xi, yi = guess_columns(cols)
+    assert (xi, yi) == (3, 1)
+    assert guess_continuation(cols, (xi, yi)) == 2  # the crosshead carries on if the extensometer stops
+
+
+def test_one_length_column_is_still_chosen():
+    cols = ["Zaman (s)", "Kuvvet (N)", "Uzama (mm)"]
+    assert guess_columns(cols) == (2, 1)
+    assert guess_continuation(cols, (2, 1)) is None
+
+
+def test_title_above_header_is_not_taken_as_names():
+    import io as _io
+    import openpyxl
+    wb = openpyxl.Workbook(); ws = wb.active
+    ws.append([]); ws.append([None, None, "TR_Grup_8__51Cr"])
+    ws.append([None, None, "Zaman", "Kuvvet", "Uzama", "Ext.1"])
+    ws.append([None, None, "sec", "N", "mm", "mm"])
+    for k in range(40):
+        ws.append([None, None, k * 0.05, 50.0 + 100 * k, 0.004 * k, 0.0005 * k])
+    buf = _io.BytesIO(); wb.save(buf)
+    df = load_table(buf.getvalue(), "grup.xlsx")
+    assert list(df.columns) == ["Zaman (sec)", "Kuvvet (N)", "Uzama (mm)", "Ext.1 (mm)"]
+
+
+@pytest.mark.parametrize("cols, x", [
+    (["Time (s)", "Extension (mm)", "Load (N)", "Strain (Exten.) (%)"], 3),   # Instron: Extension is the crosshead
+    (["Zeit (s)", "Kraft (kN)", "Weg (mm)", "Extensometer (mm)"], 3),
+    (["Zaman (s)", "Kuvvet (N)", "Uzama (mm)", "Ekstansometre (mm)"], 3),
+])
+def test_extensometer_names(cols, x):
+    assert guess_columns(cols)[0] == x
