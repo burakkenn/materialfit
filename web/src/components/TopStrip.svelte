@@ -31,6 +31,9 @@
   const xHint = $derived(off || app.mixed('mode') ? null : force ? t('uzama ya da gerinim') : t('mühendislik gerinimi'));
   const yHint = $derived(off || app.mixed('mode') ? null : force ? t('kuvvet') : t('mühendislik gerilmesi'));
 
+  /** Long names keep their start and their end (extension and last characters tell files apart). */
+  const middle = (name: string) => (name.length > 24 ? `${name.slice(0, 12)}…${name.slice(-10)}` : name);
+
   function added() {
     void app.addFiles([...(adder.files ?? [])]);
     adder.value = '';
@@ -52,13 +55,12 @@
         <input value={app.title} placeholder={t('adsız')} maxlength="60" aria-label={t('Çalışma adı')}
           oninput={(e) => app.setTitle(e.currentTarget.value)} />
       </label>
-      <span class="chip" title={app.isAverage ? undefined : app.file.name}>
+      <span class="chip" title={app.isAverage ? undefined : `${app.file.name} · ${t('{n} satır', { n: app.file.rows })}`}>
         <Icon name="file" size={16} />
         {#if app.isAverage}
           <span class="name">{t('{n} numune', { n: app.specimens.length })}</span>
         {:else}
-          <span class="name">{app.file.name}</span>
-          <span class="mono rows">{t('{n} satır', { n: app.file.rows })}</span>
+          <span class="name">{middle(app.file.name)}</span>
         {/if}
       </span>
       {#if !app.file.is_sample}
@@ -138,7 +140,7 @@
   h1 { margin: 0 8px 0 0; font-size: 18px; }
   button { display: inline-flex; align-items: center; gap: 6px; }
   .title {
-    display: inline-flex; align-items: center; gap: 6px; width: 125px;
+    display: inline-flex; align-items: center; gap: 6px; width: 96px;
     padding: 0 12px; border-radius: 999px; background: var(--field); color: var(--muted);
   }
   .title:focus-within { color: var(--accent-ink); box-shadow: 0 0 0 2px var(--tint); }
@@ -148,16 +150,16 @@
   }
   .title input::placeholder { color: var(--muted); font-weight: 500; }
   .chip {
-    display: inline-flex; align-items: center; gap: 8px; max-width: 185px;
+    display: inline-flex; align-items: center; gap: 8px; max-width: 232px;
     padding: 6px 12px; border-radius: 999px; background: var(--tint); color: var(--accent-ink);
   }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-  .rows { flex: none; white-space: nowrap; font-size: 12px; color: var(--muted); }
+  .chip :global(svg) { flex: none; }
   .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); }
   .seg button { background: transparent; padding: 5px 14px; }
   .seg button.on { background: var(--tab-active); color: var(--tab-active-ink); }
-  .fileerr { font-size: 12px; color: var(--series-2); }
+  .fileerr { font-size: 12px; color: var(--warn); }
   .spacer { flex: 1; }
   .status { font-size: 12px; color: var(--muted); text-align: right; }
-  .general { margin: 0; align-self: center; font-size: 12px; color: var(--series-2); }
+  .general { margin: 0; align-self: center; font-size: 12px; color: var(--warn); }
 </style>

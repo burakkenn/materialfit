@@ -270,6 +270,6 @@
   .val { font: 600 13px var(--font-mono); min-width: 40px; }
   .note { font-size: 12.5px; color: var(--muted); }
   .msg { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
-  .msg.warn { color: var(--series-2); }
+  .msg.warn { color: var(--warn); }
   @media (max-width: 700px) { .plot { height: 340px; } }
 </style>

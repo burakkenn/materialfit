@@ -52,6 +52,6 @@
   .pick b, .pick small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
   .pick small { font-size: 12px; font-weight: 400; color: var(--muted); }
   li.on .pick b { color: var(--accent-ink); }
-  .pick small.bad, .warn { color: var(--series-2); }
+  .pick small.bad, .warn { color: var(--warn); }
   .warn { flex: none; display: inline-flex; }
 </style>

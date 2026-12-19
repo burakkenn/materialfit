@@ -111,7 +111,7 @@
   .hint { margin: 0; color: var(--muted); }
   .fmt { margin: 0; font-size: 12px; color: var(--muted); }
   .actions { display: flex; gap: 10px; margin-top: 14px; }
-  .err { margin: 10px 0 0; color: var(--series-2); }
+  .err { margin: 10px 0 0; color: var(--warn); }
   .recent { padding: 14px 18px; display: flex; flex-direction: column; gap: 6px; }
   h3 { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }

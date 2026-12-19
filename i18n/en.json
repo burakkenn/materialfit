@@ -127,6 +127,9 @@
     "Bu numunenin sonuçları, ayarları ve uyarıları": "Results, settings and warnings of this specimen",
     "Kopma anındaki, kopma kayıtta yoksa son noktadaki gerinimden hesaplanır.": "Calculated from the strain at fracture or, if the record does not show fracture, at the last point.",
     "Hesap güncellenemedi. Sonuçlar önceki geçerli girdilere ait.": "Recalculation failed. The results belong to the last valid inputs.",
+    "Sonuçlar güncel değil": "Results are out of date",
+    "Son değişiklikle hesap yapılamadı. Soluk değerler önceki ayarlara ait; işaretli kutuyu düzeltince yenilenir.": "The last change could not be calculated. The faded values belong to the previous settings; they update once the marked box is fixed.",
+    "Sonuçlar güncellenince açılır.": "Available once the results are up to date.",
     "E boşaltma eğimlerinden alındı": "E taken from the unloading slopes",
     "Duyarlılık: E hesap aralığı biraz kaydırılınca sonucun oynama payı; güven aralığı değildir.": "Sensitivity: how much the result changes when the elastic fit range is shifted slightly; not a confidence interval.",
     "Numunelerin n değerlerinin ortalaması. Grafikteki model ortalama eğriye uydurulur; onun n değeri farklı olabilir.": "Mean of the n values of the specimens. The model in the chart is fitted to the mean curve, so its n may differ."

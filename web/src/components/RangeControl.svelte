@@ -128,5 +128,5 @@
   .boxes input { width: 84px; }
   .dash, .unit, .hint { color: var(--muted); }
   .hint { margin-left: auto; font-size: 12px; }
-  .err { margin: 0; font-size: 12px; color: var(--series-2); }
+  .err { margin: 0; font-size: 12px; color: var(--warn); }
 </style>

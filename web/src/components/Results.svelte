@@ -86,8 +86,14 @@
   });
 </script>
 
-<div class="results" aria-busy={app.busy}>
+<div class="results" class:stale={app.stale} aria-busy={app.busy}>
   <h2>{res?.stats ? t('Ortalama ({n} numune)', { n: res.stats.n_specimens }) : t('Sonuçlar')}</h2>
+  {#if app.stale}
+    <div class="band" role="status">
+      <Icon name="warn" size={16} />
+      <div><b>{t('Sonuçlar güncel değil')}</b>{t('Son değişiklikle hesap yapılamadı. Soluk değerler önceki ayarlara ait; işaretli kutuyu düzeltince yenilenir.')}</div>
+    </div>
+  {/if}
   {#each rows as row (row.key)}
     {#key gen}
       <div class="row" class:flash={flash.has(row.key)}>
@@ -101,11 +107,10 @@
     {/key}
   {/each}
   <p class="r2 mono">{r?.E_fixed ? t('E elle girildi (ölçülmedi)') : sd ? (res!.stats!.n_specimens > 1 ? t('± numuneler arası standart sapma') : ' ') : r?.E_source === 'unload' ? t('E boşaltma eğimlerinden alındı') : r && r.r2 !== null ? `R² (E) = ${num(r.r2, 4)}` : ' '}</p>
-  {#if app.stale}<p class="warn" role="status">{t('Hesap güncellenemedi. Sonuçlar önceki geçerli girdilere ait.')}</p>{/if}
   {#if eWarn !== null}
     <p class="warn">{t('⚠ E, hesap aralığına duyarlı (±%{v}): eğrinin başı doğrusal olmayabilir ya da gürültülü olabilir. E\'yi biliyorsan "E sabit" kutusuna yaz.', { v: eWarn })}</p>
   {/if}
-  <button class="save" disabled={!res} onclick={saveSummary}
+  <button class="save" disabled={!res || app.stale} onclick={saveSummary}
     title={app.isAverage ? t('Grup sonuçları, ayarlar, grup uyarıları ve her numunenin değerleri')
       : t('Bu numunenin sonuçları, ayarları ve uyarıları')}>
     <Icon name="download" size={16} /> {t('Sonuç özetini kaydet (Excel)')}
@@ -121,13 +126,18 @@
   .val { font-size: 16px; font-weight: 600; white-space: nowrap; }
   .val small { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
   .pm { margin-left: 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
-  .warn { margin: 6px 0 0; font-size: 12px; line-height: 1.4; color: var(--series-2); }
+  .warn { margin: 6px 0 0; font-size: 12px; line-height: 1.4; color: var(--warn); }
+  .band { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 10px; padding: 10px 12px; border-radius: 9px;
+    font-size: 13px; line-height: 1.4; color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .band :global(svg) { flex: none; margin-top: 1px; }
+  .band b { display: block; font-weight: 600; }
+  .stale .row, .stale .r2 { opacity: 0.35; }
   .skel { width: 72px; height: 12px; border-radius: 6px; background: var(--field); }
   .r2 { margin: 6px 0 0; min-height: 18px; white-space: pre-wrap; font-size: 12px; color: var(--muted); }
   .tag { margin-left: 8px; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 600;
     background: var(--tint); color: var(--accent-ink); vertical-align: middle; }
   .save { width: 100%; margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; }
-  .err { margin: 6px 0 0; font-size: 12px; color: var(--series-2); }
+  .err { margin: 6px 0 0; font-size: 12px; color: var(--warn); }
   .flash { animation: flash 900ms ease-out; }
   @keyframes flash { from { background: var(--tint); } to { background: transparent; } }
 </style>

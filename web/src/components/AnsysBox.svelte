@@ -8,7 +8,7 @@
 
   const res = $derived(app.result);
   const brittle = $derived(res?.brittle ?? false);
-  const off = $derived(!res);
+  const off = $derived(!res || app.stale);
   /** With Z the table goes on past the estimated fracture point. */
   const pastFracture = $derived(!!res?.charts.ext?.fracture && res.table.some((r) => r.eps > res.charts.ext.fracture[0]));
   let open = $state(false);
@@ -49,6 +49,7 @@
 
 <div class="ansys">
   <h2>{t("ANSYS'e aktar")}</h2>
+  {#if app.stale}<p class="lock">{t('Sonuçlar güncellenince açılır.')}</p>{/if}
 
   {#if brittle && res}
     <p class="brittle">
@@ -67,7 +68,7 @@
 
   {#if err}<p class="err" role="alert">{tr(err)}</p>{/if}
 
-  {#if open && res && !brittle}
+  {#if open && res && !brittle && !app.stale}
     <div class="tbl">
       <table>
         <thead><tr><th>{t('Plastik gerinim')}</th><th>{t('Gerçek gerilme (MPa)')}</th><th>{t('Kaynak')}</th></tr></thead>
@@ -92,9 +93,10 @@
   .ansys { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
   h2 { margin: 0 0 4px; font-size: 14px; color: var(--muted); font-weight: 600; }
   .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; transition: background-color 150ms; }
+  .lock { margin: 0; font-size: 12px; color: var(--warn); }
   .note { margin: 0; font-size: 12px; color: var(--muted); }
   .brittle { margin: 0; font-size: 13px; }
-  .err { margin: 0; color: var(--series-2); font-size: 13px; }
+  .err { margin: 0; color: var(--warn); font-size: 13px; }
   .tbl { max-height: 240px; overflow: auto; border-radius: 9px; background: var(--field); }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
   th { position: sticky; top: 0; background: var(--field); text-align: left; padding: 6px 8px; color: var(--muted); font-weight: 600; }
@@ -102,5 +104,5 @@
   .unit { margin: 4px 0 0; }
   .chip { display: inline-block; padding: 3px 10px; font-size: 12px; border-radius: 999px; background: var(--tint); color: var(--accent-ink); }
   .warn { display: flex; gap: 8px; margin: 0; font-size: 12px; color: var(--muted); }
-  .warn :global(svg) { flex: none; color: var(--series-2); margin-top: 1px; }
+  .warn :global(svg) { flex: none; color: var(--warn); margin-top: 1px; }
 </style>

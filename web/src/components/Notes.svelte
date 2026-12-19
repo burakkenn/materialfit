@@ -22,5 +22,5 @@
   p { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 6px 12px; border-radius: 9px; font-size: 13px; }
   p :global(svg) { flex: none; margin-top: 1px; }
   .info { color: var(--accent-ink); background: var(--tint); }
-  .warn { color: var(--series-2); background: color-mix(in srgb, var(--series-2) 12%, transparent); }
+  .warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
 </style>
