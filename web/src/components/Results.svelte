@@ -43,6 +43,11 @@
   const eWarn = $derived(r && !sd && r.E_unc != null && r.E != null && r.E > 0 && r.E_unc / r.E > E_WARN
     ? Math.round((r.E_unc / r.E) * 100) : null);
 
+  /** Several specimens whose E differ this much (sd / mean) get a hint to check them one by one. */
+  const SPREAD_WARN = 0.1;
+  const spread = $derived(sd && r && r.E && sd.E != null && res!.stats!.n_specimens > 1 && sd.E / r.E > SPREAD_WARN
+    ? Math.round((sd.E / r.E) * 100) : null);
+
   type Row = { key: string; label: string; value: string; unit: string; tag?: string; pm?: string; tip?: string };
   const rows = $derived.by<Row[]>(() => {
     const x = r;
@@ -94,6 +99,9 @@
       <div><b>{t('Sonuçlar güncel değil')}</b>{t('Son değişiklikle hesap yapılamadı. Soluk değerler önceki ayarlara ait; işaretli kutuyu düzeltince yenilenir.')}</div>
     </div>
   {/if}
+  {#if !app.file}
+    <p class="empty">{t('Dosya yükleyince E, Rp0,2, UTS, uzamalar ve Hollomon n burada çıkar.')}</p>
+  {:else}
   {#each rows as row (row.key)}
     {#key gen}
       <div class="row" class:flash={flash.has(row.key)}>
@@ -107,6 +115,9 @@
     {/key}
   {/each}
   <p class="r2 mono">{r?.E_fixed ? t('E elle girildi (ölçülmedi)') : sd ? (res!.stats!.n_specimens > 1 ? t('± numuneler arası standart sapma') : ' ') : r?.E_source === 'unload' ? t('E boşaltma eğimlerinden alındı') : r && r.r2 !== null ? `R² (E) = ${num(r.r2, 4)}` : ' '}</p>
+  {#if spread !== null}
+    <p class="warn">{t('⚠ Numunelerin E değerleri birbirinden çok farklı (±%{v}). Bir numune hatalı olabilir; Numuneler listesinden tek tek bak.', { v: spread })}</p>
+  {/if}
   {#if eWarn !== null}
     <p class="warn">{t('⚠ E, hesap aralığına duyarlı (±%{v}): eğrinin başı doğrusal olmayabilir ya da gürültülü olabilir. E\'yi biliyorsan "E sabit" kutusuna yaz.', { v: eWarn })}</p>
   {/if}
@@ -116,6 +127,7 @@
     <Icon name="download" size={16} /> {t('Sonuç özetini kaydet (Excel)')}
   </button>
   {#if saveErr}<p class="err" role="alert">{tr(saveErr)}</p>{/if}
+  {/if}
 </div>
 
 <style>
@@ -132,6 +144,7 @@
   .band :global(svg) { flex: none; margin-top: 1px; }
   .band b { display: block; font-weight: 600; }
   .stale .row, .stale .r2 { opacity: 0.35; }
+  .empty { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
   .skel { width: 72px; height: 12px; border-radius: 6px; background: var(--field); }
   .r2 { margin: 6px 0 0; min-height: 18px; white-space: pre-wrap; font-size: 12px; color: var(--muted); }
   .tag { margin-left: 8px; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 600;

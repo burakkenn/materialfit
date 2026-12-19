@@ -36,4 +36,9 @@
   }
 </script>
 
-<input class="mono" inputmode="decimal" {disabled} {placeholder} value={text} oninput={input} />
+<input class="mono num" inputmode="decimal" {disabled} {placeholder} value={text} oninput={input} />
+
+<style>
+  /* the hint in an empty box must not look like a typed value */
+  .num::placeholder { font-family: var(--font-ui); font-style: italic; color: var(--muted); opacity: 0.8; }
+</style>

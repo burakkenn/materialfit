@@ -81,5 +81,7 @@
   .fixed .sub { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
   .enter { animation: enter 160ms ease-out both; animation-delay: calc(var(--i) * 50ms); }
   @keyframes enter { from { opacity: 0; } to { opacity: 1; } }
-  @media (max-width: 1099px) { .body { grid-template-columns: minmax(0, 1fr); } }
+  /* mid-size windows keep the results beside the chart; only narrow ones stack */
+  @media (max-width: 1099px) { .body { grid-template-columns: minmax(0, 1fr) 260px; } }
+  @media (max-width: 899px) { .body { grid-template-columns: minmax(0, 1fr); } }
 </style>

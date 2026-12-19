@@ -32,7 +32,7 @@
   const yHint = $derived(off || app.mixed('mode') ? null : force ? t('kuvvet') : t('mühendislik gerilmesi'));
 
   /** Long names keep their start and their end (extension and last characters tell files apart). */
-  const middle = (name: string) => (name.length > 24 ? `${name.slice(0, 12)}…${name.slice(-10)}` : name);
+  const middle = (name: string) => (name.length > 21 ? `${name.slice(0, 10)}…${name.slice(-10)}` : name);
 
   function added() {
     void app.addFiles([...(adder.files ?? [])]);
@@ -71,7 +71,8 @@
       <button class="primary" onclick={() => picker.click()}><Icon name="upload" size={16} /> {t('Dosya yükle')}</button>
       <button onclick={() => app.loadSample()}><Icon name="flask" size={16} /> {t('Örnek veri')}</button>
     {/if}
-    {#if errFor('file') ?? app.skipped}<span class="fileerr" role="alert">{errFor('file') ?? tr(app.skipped ?? '')}</span>{/if}
+    <!-- with no file loaded the drop zone shows the file error itself -->
+    {#if (app.file && errFor('file')) || app.skipped}<span class="fileerr" role="alert">{(app.file && errFor('file')) || tr(app.skipped ?? '')}</span>{/if}
     <input bind:this={picker} type="file" accept={ACCEPT} multiple hidden onchange={picked} />
     <input bind:this={adder} type="file" accept={ACCEPT} multiple hidden onchange={added} />
 
@@ -86,6 +87,7 @@
     <ThemeToggle bind:theme />
   </div>
 
+  {#if !off}
   <div class="row inputs">
     <Field label={t('X sütunu')} wide error={errFor('columns')} hint={xHint} quiet>
       <select disabled={off} value={app.mixed('x_col') ? MIXED : app.inputs.x_col} onchange={(e) => app.setInput('x_col', e.currentTarget.value)}>
@@ -99,7 +101,7 @@
         {#each app.file?.columns ?? [] as c}<option value={c}>{colName(c)}</option>{/each}
       </select>
     </Field>
-    <Field label={t('Devam sütunu')} wide>
+    <Field label={t('Devam sütunu')} wide hint={t('ekstensometre çıkınca')} quiet>
       <select disabled={off} value={app.mixed('x2_col') ? MIXED : app.inputs.x2_col ?? ''}
         title={t('Ekstensometre deney ortasında çıkarıldıysa eğri bu sütunla (travers yer değiştirmesi) sürdürülür')}
         onchange={(e) => app.setInput('x2_col', e.currentTarget.value || null)}>
@@ -117,7 +119,7 @@
         <NumberBox placeholder={varies('L0')} disabled={off} value={app.inputs.L0} onchange={(v) => app.setInput('L0', v)} />
       </Field>
     {/if}
-    <Field label="ν" error={errFor('nu')}>
+    <Field label={t('Poisson ν')} error={errFor('nu')}>
       <!-- not type="number": the browser would write it in its own language, not the app's -->
       <NumberBox disabled={off} value={app.inputs.nu} onchange={(v) => { if (v !== null) app.setInput('nu', v); }} />
     </Field>
@@ -126,11 +128,12 @@
       <NumberBox placeholder={t('otomatik')} disabled={off} value={app.inputs.E_fixed}
         onchange={(v) => app.setInput('E_fixed', v)} />
     </Field>
-    <Field label="Z (%)" error={errFor('Z')}>
-      <NumberBox placeholder={t('yok')} disabled={off} value={app.inputs.z_pct} onchange={(v) => app.setInput('z_pct', v)} />
+    <Field label={t('Daralma Z (%)')} error={errFor('Z')} hint={t('koptuğu yerdeki')} quiet>
+      <NumberBox placeholder={t('boş')} disabled={off} value={app.inputs.z_pct} onchange={(v) => app.setInput('z_pct', v)} />
     </Field>
     <p class="general" role={general ? 'alert' : undefined}>{general ?? ''}</p>
   </div>
+  {/if}
 </header>
 
 <style>

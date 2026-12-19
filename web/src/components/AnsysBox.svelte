@@ -49,6 +49,9 @@
 
 <div class="ansys">
   <h2>{t("ANSYS'e aktar")}</h2>
+  {#if !app.file}
+    <p class="empty">{t('Sonuçlar hesaplanınca Workbench CSV ve APDL komutları burada hazır olur.')}</p>
+  {:else}
   {#if app.stale}<p class="lock">{t('Sonuçlar güncellenince açılır.')}</p>{/if}
 
   {#if brittle && res}
@@ -87,12 +90,14 @@
     <Icon name="warn" size={16} />
     <span>{@html rich(t("Birim kontrolü: yapıştırmadan önce Engineering Data'da gerilme sütununun birimini **MPa** yap (veya Units menüsünden Metric (tonne, mm, s, …) sistemini seç). Workbench gerilmeyi Pa olarak alıyorsa değerler 10⁶ kat küçük girilir."))}</span>
   </p>
+  {/if}
 </div>
 
 <style>
   .ansys { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
   h2 { margin: 0 0 4px; font-size: 14px; color: var(--muted); font-weight: 600; }
   .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; transition: background-color 150ms; }
+  .empty { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
   .lock { margin: 0; font-size: 12px; color: var(--warn); }
   .note { margin: 0; font-size: 12px; color: var(--muted); }
   .brittle { margin: 0; font-size: 13px; }
